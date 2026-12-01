@@ -366,7 +366,28 @@ let notRunningAnnounced = false;
 // could-not-look is null.
 const TMUX_EXPLICIT = Boolean(process.env.MIRROR_TMUX_SESSION);
 let liveness = { alive: null, at: 0 };
+// V2 (no tmux): a --bg session is alive iff `claude agents --json` lists our session id with a pid.
+// Claude Code RETIRES idle --bg sessions (measured 105 min and 8 h, 2026-11/12) and a retired
+// session is simply absent -- so "not running" is a real, common state, not an edge case.
+// Enabled ONLY when we are demonstrably tailing our own session (transcript file == the session id
+// from our environment); otherwise we cannot say whose liveness we'd be reporting, so stay null.
+const V2_SID = process.env.CLAUDE_CODE_SESSION_ID || '';
+const V2_LIVENESS = !TMUX_EXPLICIT && !!V2_SID && path.basename(cfg.transcript || '') === V2_SID + '.jsonl';
 function checkLiveness() {
+  if (V2_LIVENESS) {
+    execFile('claude', ['agents', '--json'], { timeout: 15000 }, (err, stdout) => {
+      let alive = null;   // could not look stays null -- never evidence of absence
+      if (!err) {
+        try {
+          const rows = JSON.parse(stdout);
+          const row = (Array.isArray(rows) ? rows : [rows]).find(r => r && r.sessionId === V2_SID);
+          alive = !!(row && row.pid);
+        } catch { alive = null; }
+      }
+      liveness = { alive, at: Date.now() };
+    });
+    return;
+  }
   if (!TMUX_EXPLICIT || !cfg.tmuxSession) { liveness = { alive: null, at: Date.now() }; return; }
   execFile('tmux', ['has-session', '-t', cfg.tmuxSession], { timeout: 2000 }, (err) => {
     // exit 0 = exists; exit 1 = does not; anything else (tmux missing, ENOENT,
@@ -506,7 +527,7 @@ setInterval(() => {
   if (oldest !== null && oldest > DEAF_AFTER_MS && liveness.alive === false) {
     if (!notRunningAnnounced) {
       notRunningAnnounced = true;
-      log(`SESSION IS NOT RUNNING — tmux has no session "${cfg.tmuxSession}". `
+      log(`SESSION IS NOT RUNNING — ${V2_LIVENESS ? `claude agents does not list session ${V2_SID} (retired?)` : `tmux has no session "${cfg.tmuxSession}"`}. `
         + `${awaitingConfirm.length} message(s) unconfirmed, but the channel is NOT `
         + `the problem: there is nothing on the other end to receive them. `
         + `Withholding the deaf verdict.`);

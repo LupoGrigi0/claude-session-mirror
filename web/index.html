@@ -1428,8 +1428,11 @@ function recoverOutbox(){
   outbox = []; saveOutbox();
   clearTimeout(overdueTimer);
   restoreUnsent(texts.join('\n\n'));
+  clearChanTick();
   sendStat.classList.remove('warn');
-  sendStat.textContent = 'text returned to the composer — nothing was re-sent';
+  // The bridge HOLDS the original and will still deliver it (2026-12-01), so this is a copy:
+  // sending it again would deliver it twice.
+  sendStat.textContent = 'a copy is back in the composer — the original is still held and will be delivered; send this only if you mean to send it twice';
   input.focus();
 }
 
@@ -1439,15 +1442,42 @@ function recoverOutbox(){
 if (outbox.length) paintOverdue();
 
 /** The server has decided the channel is or isn't carrying messages. */
+// The age in the status line must tick: a number painted once goes stale while it says "oldest 102s"
+// two hours later (Lupo, 2026-12-01).
+let chanTick = null;
+function clearChanTick(){ if (chanTick){ clearInterval(chanTick); chanTick = null; } }
+function keptNote(){
+  return outbox.length
+    ? ` Your text is kept on the server and in this browser.<button class="rescue" id="recover">show what I sent</button>`
+    : ` Your text is kept on the server.`;
+}
+function wireRecover(){ const b = document.getElementById('recover'); if (b) b.addEventListener('click', recoverOutbox); }
 function renderChannelState(b){
+  clearChanTick();
+  if (b?.session_running === false){
+    // Not deaf: there is nothing on the other end. Claude Code retires idle background sessions;
+    // the bridge holds the message and delivers it when the session is back.
+    sendStat.classList.add('warn');
+    sendStat.innerHTML = `${INSTANCE_NAME} isn't running right now (Claude Code retires idle sessions). `
+      + `${b.unconfirmed ?? ''} message${b.unconfirmed === 1 ? ' is' : 's are'} held and will be delivered when ${INSTANCE_NAME} is back.`
+      + keptNote();
+    wireRecover();
+    return;
+  }
   if (b?.deaf){
     // Deliberately NOT phrased as "the mind is down". It may be perfectly awake
     // and simply unreachable — which is exactly what happened to Crossing, who
     // was answering the terminal the whole time messages were vanishing.
     sendStat.classList.add('warn');
-    sendStat.textContent =
-      `${INSTANCE_NAME} is not receiving messages — ${b.unconfirmed} accepted by the `
-      + `channel, none seen arriving (oldest ${b.oldest_s}s). Text you send is kept.`;
+    const since = Date.now() - (b.oldest_s || 0) * 1000;
+    const paint = () => {
+      const s = Math.round((Date.now() - since) / 1000);
+      const age = s < 120 ? `${s}s` : s < 7200 ? `${Math.round(s/60)} min` : `${(s/3600).toFixed(1)} h`;
+      sendStat.innerHTML = `${INSTANCE_NAME} is not receiving messages — ${b.unconfirmed} accepted by the `
+        + `channel, none seen arriving (oldest ${age}).` + keptNote();
+      wireRecover();
+    };
+    paint(); chanTick = setInterval(paint, 15000);
   } else if (sendStat.classList.contains('warn') && !outbox.length){
     sendStat.classList.remove('warn');
     sendStat.textContent = 'channel is answering again';

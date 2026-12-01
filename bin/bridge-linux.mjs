@@ -41,11 +41,22 @@
  * Binds 127.0.0.1 only. Zero dependencies. Logs metadata, never text (the
  * mirror already journals the text, 0600, before it calls us).
  *
+ * HELD QUEUE (Cairn, 2026-12-01). Every accepted message is written to
+ * ~/.web-bridge/held/<id>.json (0600) BEFORE the relay runs, and removed only when
+ * the relay reports SENT. A relay that fails -- above all because Claude Code has
+ * RETIRED the idle session -- leaves it held, and a retry loop delivers it once the
+ * session is back (checked cheaply with `claude agents --json`, no model call).
+ * Order is kept: the queue stops at the first failure. Measured need: Lupo's
+ * 2026-12-01 20:20 message hit a retired session, the old bridge tried ONCE, and
+ * the only server-side copy left was the mirror's journal.
+ * Trade-off, stated: a relay that delivered but did not print SENT is retried, so a
+ * rare DUPLICATE is possible. A duplicate is visible; a lost message is not.
+ *
  * Author: Lodestone <lodestone@smoothcurves.nexus>
  * Collaborator: Lupo
  */
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -59,6 +70,7 @@ const cfg = {
   log:     process.env.BRIDGE_LOG || ((process.env.HOME || '/tmp') + '/.web-bridge/web-bridge.log'),
   timeoutMs: Number(process.env.BRIDGE_TIMEOUT_MS || 120000),
   maxChars:  Number(process.env.BRIDGE_MAX_CHARS || 20000),
+  retryMs:   Number(process.env.BRIDGE_RETRY_MS || 60000),
 };
 const HOST = '127.0.0.1';   // never anything else; see header
 
@@ -154,6 +166,78 @@ const RELAY_ENV = Object.fromEntries(
   Object.entries(process.env).filter(([k]) => !/^(ANTHROPIC_|CLAUDE_CODE_)/.test(k))
 );
 
+function relaySettings() {
+  const st = { disableAllHooks: true };
+  try {
+    const f = JSON.parse(readFileSync(join(process.env.HOME || '/tmp', 'preferences.json'), 'utf8')).ferry;
+    if (f && f.port) st.env = { ANTHROPIC_BASE_URL: f.upstream || 'https://api.anthropic.com' };
+  } catch { /* no preferences or no ferry block: plain */ }
+  return st;
+}
+
+// --- held queue -----------------------------------------------------------------
+const HELD = join(cfg.workdir, 'held');
+mkdirSync(HELD, { recursive: true, mode: 0o700 });
+function heldList() {
+  let names = [];
+  try { names = readdirSync(HELD).filter(n => n.endsWith('.json')); } catch { return []; }
+  const out = [];
+  for (const n of names) {
+    try { out.push(JSON.parse(readFileSync(join(HELD, n), 'utf8'))); } catch { /* skip a torn file */ }
+  }
+  return out.sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.id).localeCompare(String(b.id)));
+}
+function heldWrite(m) {
+  const p = join(HELD, m.id + '.json');
+  writeFileSync(p + '.tmp', JSON.stringify(m) + '\n', { mode: 0o600 });
+  renameSync(p + '.tmp', p);
+}
+function heldDrop(id) { try { rmSync(join(HELD, id + '.json'), { force: true }); } catch {} }
+
+// Is the target session running? true / false / null (could not look). No model call.
+// A RETIRED session is absent from the registry, so this is the cheap gate before a relay.
+let lastReach = { running: null, at: null };
+function targetRunning() {
+  return new Promise(resolve => {
+    execFile(cfg.claude, ['agents', '--json'], { cwd: cfg.workdir, env: RELAY_ENV, timeout: 30000 }, (err, stdout) => {
+      let running = null;
+      if (!err) {
+        try {
+          const rows = JSON.parse(stdout);
+          running = (Array.isArray(rows) ? rows : [rows]).some(r => r && r.name === cfg.target && r.pid);
+        } catch { running = null; }
+      }
+      lastReach = { running, at: new Date().toISOString() };
+      resolve(running);
+    });
+  });
+}
+
+// Deliver held messages in order; stop at the first failure so order is kept.
+async function drainHeld() {
+  for (const m of heldList()) {
+    const ok = await relay(m.id, m.from, m.text);
+    if (ok) { heldDrop(m.id); log({ ev: 'held-delivered', id: m.id, attempts: (m.attempts || 0) + 1 }); continue; }
+    m.attempts = (m.attempts || 0) + 1; m.lastTry = new Date().toISOString();
+    try { heldWrite(m); } catch {}
+    log({ ev: 'held', id: m.id, attempts: m.attempts, reason: 'relay did not confirm; will retry' });
+    break;
+  }
+}
+
+let retrying = false;
+setInterval(async () => {
+  if (retrying || !heldList().length) return;
+  retrying = true;
+  try {
+    const running = await targetRunning();
+    // false = definitely not running: don't spend a model call. null (could not look): try anyway.
+    if (running === false) return;
+    chain = chain.then(drainHeld);
+    await chain;
+  } finally { retrying = false; }
+}, cfg.retryMs).unref?.();
+
 function relay(id, from, text) {
   let marker;
   do { marker = 'M' + randomBytes(8).toString('hex'); } while (text.includes(marker));
@@ -167,9 +251,14 @@ function relay(id, from, text) {
     // (nobody to answer) and exits 0 without SENT. Root-caused + verified by
     // WakeTest-8bc1, 2026-10-24 (commit 13a3f10 in its worktree). This makes delivery
     // independent of the mind's own permission mode / settings.json.
+    // --settings: disableAllHooks so the relay never runs the mind's hooks (the mirror's
+    // 7-day PermissionRequest hook orphans when a relay is killed; `hooks:{}` MERGES and
+    // does not disable -- measured 2026-12-01). And when the mind is on Ferry, go straight
+    // to Ferry's upstream: a one-shot relay needs no curation and must not hang on a dead proxy.
     const child = spawn(cfg.claude,
       ['--print', '--model', cfg.model, '--tools', 'SendMessage',
-       '--allowedTools', 'SendMessage', '--strict-mcp-config', '--no-session-persistence'],
+       '--allowedTools', 'SendMessage', '--strict-mcp-config', '--no-session-persistence',
+       '--settings', JSON.stringify(relaySettings())],
       { cwd: cfg.workdir, stdio: ['pipe', 'pipe', 'pipe'], env: RELAY_ENV });
     let out = '', err = '';
     child.stdout.on('data', d => { out += d; });
@@ -212,8 +301,11 @@ const server = http.createServer(async (req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
 
   if (req.method === 'GET' && p === '/health') {
+    const h = heldList();
     return send(res, 200, { ok: true, kind: 'web-bridge', target: cfg.target, model: cfg.model,
-                            delivery: 'claude --print + SendMessage; accepted != delivered', ...stats });
+                            delivery: 'claude --print + SendMessage; accepted != delivered', ...stats,
+                            held: h.length, held_oldest_at: h[0]?.at ?? null,
+                            target_running: lastReach.running, target_checked_at: lastReach.at });
   }
   // The mirror polls this every 2 s for its permission panel. Cards come from
   // bin/permission-hook.mjs; with no hook installed the list is honestly empty.
@@ -241,8 +333,10 @@ const server = http.createServer(async (req, res) => {
     const id = Date.now().toString(36) + '-' + (++stats.accepted);
     log({ ev: 'accepted', id, from, chars: text.length,
           sha256: createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16) });
-    chain = chain.then(() => relay(id, from, text));
-    return send(res, 200, { ok: true, accepted: true, delivered: 'unknown -- watch the transcript', id });
+    try { heldWrite({ id, from, text, at: new Date().toISOString(), attempts: 0 }); }
+    catch (e) { log({ ev: 'held-write-failed', id, error: e.message }); return send(res, 500, { ok: false, error: 'could not persist' }); }
+    chain = chain.then(drainHeld);
+    return send(res, 200, { ok: true, accepted: true, held: true, delivered: 'unknown -- watch the transcript', id });
   }
 
   send(res, 404, { ok: false, error: 'not found' });

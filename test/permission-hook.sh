@@ -88,4 +88,5 @@ ok "$(grep -q '"behavior":"allow"' "$DIR/out6" && echo 1 || echo 0)" "the held h
 kill $BP 2>/dev/null; wait $BP 2>/dev/null
 rm -rf "$DIR"
 echo "$pass passed, $fail failed"
+echo "passed=$pass failed=$fail"   # the verdict line run-all.sh reads (it ignored this suite before)
 [ "$fail" = 0 ]
