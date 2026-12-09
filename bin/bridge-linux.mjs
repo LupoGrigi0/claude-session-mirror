@@ -166,13 +166,30 @@ const RELAY_ENV = Object.fromEntries(
   Object.entries(process.env).filter(([k]) => !/^(ANTHROPIC_|CLAUDE_CODE_)/.test(k))
 );
 
+function prefs() {
+  try { return JSON.parse(readFileSync(join(process.env.HOME || '/tmp', 'preferences.json'), 'utf8')); }
+  catch { return {}; }
+}
 function relaySettings() {
   const st = { disableAllHooks: true };
-  try {
-    const f = JSON.parse(readFileSync(join(process.env.HOME || '/tmp', 'preferences.json'), 'utf8')).ferry;
-    if (f && f.port) st.env = { ANTHROPIC_BASE_URL: f.upstream || 'https://api.anthropic.com' };
-  } catch { /* no preferences or no ferry block: plain */ }
+  const f = prefs().ferry;
+  if (f && f.port) st.env = { ANTHROPIC_BASE_URL: f.upstream || 'https://api.anthropic.com' };
   return st;
+}
+// Same model setting as the doorbell's ringer (one per mind): preferences.json doorbell.ringer_model, else BRIDGE_MODEL.
+function relayModel() { return (prefs().doorbell || {}).ringer_model || cfg.model; }
+// OpenRouter (Lupo, 2026-12-09): when Ferry holds the mind's own key (ferry.upstream_key_file, Crossing 678ae4d),
+// the relay -- which skips Ferry -- reads the SAME file and passes it as ANTHROPIC_AUTH_TOKEN in its PROCESS ENV only
+// (never argv, never settings, never any context). Returns {env} or {error}: a named-but-unreadable/empty file is a
+// refusal, never a fall-through to the login's credential.
+function relayEnv() {
+  const f = prefs().ferry || {};
+  if (!f.port || !f.upstream_key_file) return { env: RELAY_ENV };
+  const p = String(f.upstream_key_file).replace(/^~(?=\/|$)/, process.env.HOME || '');
+  let key = '';
+  try { key = readFileSync(p, 'utf8').trim(); } catch (e) { return { error: `upstream_key_file unreadable (${e.code || e.name})` }; }
+  if (!key) return { error: 'upstream_key_file is EMPTY' };
+  return { env: { ...RELAY_ENV, ANTHROPIC_AUTH_TOKEN: key } };
 }
 
 // --- held queue -----------------------------------------------------------------
@@ -243,6 +260,12 @@ function relay(id, from, text) {
   do { marker = 'M' + randomBytes(8).toString('hex'); } while (text.includes(marker));
   const prompt = buildPrompt(cfg.target, from, text, marker);
   const t0 = Date.now();
+  const re = relayEnv();
+  if (re.error) {
+    stats.failed++; stats.lastResult = { id, ok: false, at: new Date().toISOString() };
+    log({ ev: 'relay-refused', id, reason: re.error + ' -- not relaying without the key (held, will retry)' });
+    return Promise.resolve(false);
+  }
   return new Promise((resolve) => {
     // stdin carries the prompt and is then CLOSED -- an inherited open stdin
     // is what hung the PowerShell harness's children (FIRST-LAUNCH-FINDINGS §6).
@@ -256,10 +279,10 @@ function relay(id, from, text) {
     // does not disable -- measured 2026-12-01). And when the mind is on Ferry, go straight
     // to Ferry's upstream: a one-shot relay needs no curation and must not hang on a dead proxy.
     const child = spawn(cfg.claude,
-      ['--print', '--model', cfg.model, '--tools', 'SendMessage',
+      ['--print', '--model', relayModel(), '--tools', 'SendMessage',
        '--allowedTools', 'SendMessage', '--strict-mcp-config', '--no-session-persistence',
        '--settings', JSON.stringify(relaySettings())],
-      { cwd: cfg.workdir, stdio: ['pipe', 'pipe', 'pipe'], env: RELAY_ENV });
+      { cwd: cfg.workdir, stdio: ['pipe', 'pipe', 'pipe'], env: re.env });
     let out = '', err = '';
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { err += d; });
