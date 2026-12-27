@@ -335,6 +335,28 @@
   details.noise>.bd{padding:8px 14px;background:var(--panel);border-radius:0 8px 8px 0;overflow-wrap:anywhere}
   #feed>.nf-hide{display:none}
   body.nf-peek #feed>.nf-hide{display:block;opacity:.45;outline:1px dashed var(--line)}
+  /* what the mind still has in front of it: the rest is dimmed, never recoloured */
+  #feed>[data-ctx=moved],#feed>[data-ctx=compacted],#feed>[data-ctx=never]{opacity:.5}
+  #feed>.ctx-above{opacity:.5}
+  #feed>[data-ctx=moved]:hover,#feed>[data-ctx=compacted]:hover,#feed>[data-ctx=never]:hover{opacity:.9}
+  body.ctx-now #feed>[data-ctx=moved],body.ctx-now #feed>[data-ctx=compacted],
+  body.ctx-now #feed>.ctx-above,body.ctx-now #feed>[data-ctx=never],body.ctx-now #earlier.ctx-done{display:none}
+  .ctxchip{font:10px/1 var(--mono);color:var(--faint);border:1px solid var(--line);border-radius:3px;padding:2px 6px;background:none}
+  button.ctxchip{cursor:pointer} button.ctxchip:hover{color:var(--cairn);border-color:var(--cairn)}
+  .ctxline{display:flex;align-items:center;gap:10px;margin:18px 0;font:11px var(--mono);color:var(--faint)}
+  .ctxline::before,.ctxline::after{content:"";flex:1;border-top:1px dashed var(--line)}
+  .ctxline.cut{color:var(--cairn)} .ctxline.cut::before,.ctxline.cut::after{border-top:1px solid var(--cairn)}
+  body.ctx-now .ctxline:not(.cut){display:none}
+  #ctxnotes{margin:10px 0 18px;border:1px solid var(--line);border-left:3px solid var(--cairn);border-radius:8px;
+            background:var(--panel);font:12px/1.6 var(--mono);color:var(--dim)}
+  #ctxnotes>summary{cursor:pointer;padding:9px 13px}
+  #ctxnotes .list{max-height:50vh;overflow:auto;padding:4px 13px 12px}
+  #ctxnotes .note{display:flex;gap:9px;padding:3px 0;border-top:1px solid var(--line);align-items:baseline}
+  #ctxnotes .note span{flex:1;min-width:0;overflow-wrap:anywhere}
+  #ctxview{background:none;border:1px solid var(--line);border-radius:6px;color:var(--dim);cursor:pointer;
+           font:11px var(--mono);padding:3px 7px;white-space:nowrap;flex:none}
+  #ctxview.off{color:var(--faint);opacity:.6}
+  body.ctx-now #ctxview{color:var(--cairn);border-color:var(--cairn)}
   #nfcount{background:none;border:1px solid var(--line);border-radius:6px;color:var(--faint);cursor:pointer;
            font:11px var(--mono);padding:3px 7px;white-space:nowrap;flex:none}
   #nfcount[hidden]{display:none}
@@ -364,6 +386,7 @@
   <div id="ctx"><span id="ctxmodel"></span><span id="ctxbar"><span id="ctxfill"></span></span><span id="ctxpct"></span></div>
   <div id="viewers"></div>
   <div class="meta"><span id="act"></span><span id="stat">connecting…</span></div>
+  <button id="ctxview" class="off" title="">everything</button>
   <button id="nfcount" hidden title="Messages hidden by your filters — click to peek at them"></button>
   <button id="gear" title="Settings" aria-expanded="false">⚙</button>
 </header>
@@ -387,6 +410,10 @@
       messages, questions and files are never hidden. Tap <em>anywhere</em> to match only at the <em>start</em> of a
       message.</div>
     <div class="hint" id="nfwhere"></div>
+  </div>
+  <div class="sect">
+    <div class="lbl">What the mind still has</div>
+    <div class="hint" id="ctxwhere">…</div>
   </div>
   <div class="sect">
     <div class="lbl">Sending files</div>
@@ -539,13 +566,15 @@ const MAX_NODES = 1200;
 function add(el){
   if (__meta){ el.__meta = __meta; nfMark(el); }
   if (__target){ __target.appendChild(el); return; }
+  ctxSoon();
   const stick = atBottom();
   feed.appendChild(el);
   // Trim the OLDEST event, not children[2]. #empty is removed on the first
   // event, so index 2 was the *second* event — which pinned the very first one
   // at the top forever while everything after it was deleted. The result looked
   // like a gap in history: one ancient message, then a jump to the present.
-  while (feed.children.length > MAX_NODES + 1) {
+  // Showing exactly what the mind has must not drop the start of it.
+  while (feed.children.length > (ctxNow ? 8 * MAX_NODES : MAX_NODES) + 1) {
     const oldest = [...feed.children].find(c => c.id !== 'earlier' && c.id !== 'empty');
     if (!oldest) break;
     oldest.remove();
@@ -591,6 +620,27 @@ function markHead(logStart){
     : 'beginning of the mirror log — anything earlier predates the mirror';
   prepend([d]);
 }
+/** Fetch one older page and put it above what is there. */
+async function loadPage(limit = 150){
+  const r = await fetch(`${BASE}/history?before=${earliestSeq}&limit=${limit}`);
+  const d = await r.json();
+  const built = [];
+  // Render into a detached buffer, then splice it in above the fold.
+  for (const ev of d.events){
+    const probe = document.createElement('div');
+    renderInto(probe, ev);
+    // removeChild DETACHES and returns it. Reading .firstChild without
+    // removing spins forever and freezes the tab.
+    while (probe.firstChild) built.push(probe.removeChild(probe.firstChild));
+  }
+  if (built.length){ prepend(built); nfCount(); }
+  earliestSeq = d.first_seq ?? earliestSeq;
+  earlierBtn.classList.toggle('show', Boolean(d.more));
+  earlierBtn.textContent = 'load earlier';
+  if (!d.more) markHead(d.log_start);
+  ctxSoon(0);
+  return { more: Boolean(d.more), built };
+}
 earlierBtn.addEventListener('click', async () => {
   if (loadingEarlier || !earliestSeq) return;
   const guard = setTimeout(() => {           // never leave it stuck on 'loading…'
@@ -599,27 +649,12 @@ earlierBtn.addEventListener('click', async () => {
   loadingEarlier = true;
   earlierBtn.textContent = 'loading…';
   try{
-   // A page can be all hidden noise, and then the button looks broken: keep
-   // going until something visible turns up. Bounded; press again for more.
-   for (let page = 0; page < 8; page++){
-    const r = await fetch(`${BASE}/history?before=${earliestSeq}&limit=150`);
-    const d = await r.json();
-    const built = [];
-    // Render into a detached buffer, then splice it in above the fold.
-    for (const ev of d.events){
-      const probe = document.createElement('div');
-      renderInto(probe, ev);
-      // removeChild DETACHES and returns it. Reading .firstChild without
-      // removing spins forever and freezes the tab.
-      while (probe.firstChild) built.push(probe.removeChild(probe.firstChild));
+    // A page can be all hidden noise, and then the button looks broken: keep
+    // going until something visible turns up. Bounded; press again for more.
+    for (let page = 0; page < 8; page++){
+      const { more, built } = await loadPage();
+      if (!more || built.some(n => !n.classList.contains('nf-hide'))) break;
     }
-    if (built.length){ prepend(built); nfCount(); }
-    earliestSeq = d.first_seq ?? earliestSeq;
-    earlierBtn.classList.toggle('show', Boolean(d.more));
-    earlierBtn.textContent = 'load earlier';
-    if (!d.more) markHead(d.log_start);
-    if (!d.more || built.some(n => !n.classList.contains('nf-hide'))) break;
-   }
   } catch (err) { earlierBtn.textContent = 'load earlier (failed)'; console.error(err); }
   clearTimeout(guard);
   loadingEarlier = false;
@@ -719,7 +754,7 @@ let __meta = null;     // what the event being rendered is, for the filters
 
 function nfMark(el){ el.classList.toggle('nf-hide', hiddenBy(el.__meta, nf) !== null); }
 function nfCount(){
-  const n = feed.querySelectorAll(':scope > .nf-hide').length;
+  const n = [...feed.querySelectorAll(':scope > .nf-hide')].filter(e => !ctxOutOfView(e)).length;
   const b = document.getElementById('nfcount');
   b.hidden = !n;
   b.textContent = document.body.classList.contains('nf-peek') ? `showing ${n} hidden` : `${n} hidden`;
@@ -828,6 +863,214 @@ function noiseCard(v){
   });
   return d;
 }
+
+// --- what the mind still has ---------------------------------------------------
+// docs/SHIP-CARD-context-view.md. The mirror asks the mind's Observatory where
+// Ferry's cut is; this page only draws it. The rule that must survive an edit:
+// NOT KNOWING IS NEVER DRAWN AS "HAS IT". No answer, no line, another session,
+// an old mirror: all of them are "can't tell", in words.
+/* CTX-PURE-BEGIN */
+/** in · moved · pinned · compacted · never · unknown — or null: not a message at all. */
+function ctxState(ev, line, c){
+  if (!ev || !ev.source_uuid || ev.type === 'thinking' || ev.type === 'file') return null;
+  if (ev.agent_id || ev.is_sidechain) return 'never';
+  if (!c || c.state !== 'ok' || line == null) return 'unknown';
+  if (line > c.start_line){
+    // Ferry's tag rules can take a doorbell ring off the wire without moving the
+    // cut. Until it tells us WHICH, a ring is not something we can vouch for.
+    if (c.rules_active && /^\[doorbell\]/.test(ctxRingText(ev))) return 'unknown';
+    return 'in';
+  }
+  if (c.pinned?.includes(line)) return 'pinned';
+  return line <= c.compaction_line ? 'compacted' : 'moved';
+}
+function ctxRingText(ev){
+  const t = String(ev.body?.text || ''); const i = t.indexOf('>\n');
+  return t.includes('<cross-session-message') && i > 0 ? t.slice(i + 2) : t;
+}
+/** The dated lines, as [position, kind, text]: insert BEFORE rows[position]. rows = [{line, ms}] in page order. */
+function ctxLines(rows, c, name, when){
+  if (!c || c.state !== 'ok') return [];
+  const out = [];
+  const first = rows.find(r => r.line != null);
+  const cut = rows.findIndex(r => r.line != null && r.line > c.start_line);
+  if (cut > 0 && rows.slice(0, cut).some(r => r.line != null))
+    out.push([cut, 'cut', c.start_line === c.compaction_line ? `below this line: what ${name} has now` : `above: moved out by Ferry \u00b7 below: what ${name} has now`]);
+  for (const k of c.compactions || []){
+    if (!first || k.line < first.line || k.line === c.start_line) continue;
+    const at = rows.findIndex(r => r.line != null && r.line > k.line);
+    if (at > 0) out.push([at, 'was', `compaction${k.ts ? ' \u00b7 ' + when(Date.parse(k.ts)) : ''}`]);
+  }
+  const t0 = rows.find(r => r.ms)?.ms;
+  for (const k of c.curations || []){
+    if (!t0 || k.t * 1000 < t0) continue;
+    const at = rows.findIndex(r => r.ms && r.ms > k.t * 1000);
+    if (at > 0) out.push([at, 'was', `Ferry moved ${k.turns ?? 'some'} older pieces out at this point \u00b7 ${when(k.t * 1000)}`]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
+}
+/* CTX-PURE-END */
+
+const CTX_OUT = new Set(['moved', 'compacted', 'never']);
+const CTX_SAY = { moved: 'moved out', compacted: 'before a compaction', never: 'a helper\u2019s own', pinned: 'pinned', unknown: 'can\u2019t tell' };
+const ctxLine = new Map();          // source_uuid -> transcript line, or null: asked, not in the session file
+let ctx = null, ctxTimer = null, ctxBusy = false, ctxNow = false;
+const ctxWhen = ms => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const ctxOutOfView = el => ctxNow && CTX_OUT.has(el.dataset.ctx);
+
+async function ctxPoll(){
+  try {
+    const r = await fetch(`${BASE}/context`);
+    ctx = r.status === 404 ? { state: 'old-mirror', why: 'this mirror needs an update to know' } : await r.json();
+  } catch (err) { ctx = { state: 'no-answer', why: `the mirror did not answer (${err.message})` }; }
+  await ctxRefresh();
+}
+/** Look up lines we have not asked about yet, then draw. */
+async function ctxRefresh(){
+  if (ctxBusy){ ctxSoon(); return; }
+  ctxBusy = true;
+  try {
+    if (ctx && ctx.state !== 'old-mirror' && ctx.state !== 'no-answer'){
+      const recent = Date.now() - 600000, want = new Set();
+      for (const el of feed.children){
+        const ev = el.__meta?.ev; if (!ev?.source_uuid) continue;
+        const known = ctxLine.get(ev.source_uuid);
+        if (known === undefined || (known === null && Date.parse(ev.ts) > recent)) want.add(ev.source_uuid);
+      }
+      const ids = [...want];
+      for (let i = 0; i < ids.length; i += 1500){
+        const r = await fetch(`${BASE}/context/lines`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uuids: ids.slice(i, i + 1500) }) });
+        for (const [u, n] of Object.entries((await r.json()).lines || {})) ctxLine.set(u, n);
+      }
+      if (ids.length) await ctxFillGaps();
+    }
+  } catch (err) { console.error('[mirror] context lines', err); }
+  ctxBusy = false;
+  ctxDraw();
+}
+/** Put back messages an older mirror never recorded, each where the session file has it. */
+async function ctxFillGaps(){
+  const d = await (await fetch(`${BASE}/context/midturn`)).json();
+  const at = [], shown = new Set();
+  for (const el of feed.children){
+    const u = el.__meta?.ev?.source_uuid; if (!u) continue;
+    shown.add(u); const n = ctxLine.get(u); if (n != null) at.push([n, el]);
+  }
+  if (!at.length) return;
+  for (const m of d.messages || []){
+    if (m.line < at[0][0] || shown.has(m.events[0].source_uuid)) continue;
+    const next = at.find(([n]) => n > m.line); if (!next) continue;   // newer than all we show: the stream has it
+    const box = document.createElement('div');
+    for (const ev of m.events){ renderInto(box, ev); ctxLine.set(ev.source_uuid, m.line); }
+    while (box.firstChild) feed.insertBefore(box.firstChild, next[1]);
+  }
+}
+function ctxSoon(ms = 1200){ clearTimeout(ctxTimer); ctxTimer = setTimeout(ctxRefresh, ms); }
+
+function ctxDraw(){
+  const stick = atBottom();
+  const top = [...feed.children].find(c => c.offsetParent && c.getBoundingClientRect().bottom > 60);
+  const y = top?.getBoundingClientRect().top;
+  feed.querySelectorAll(':scope > .ctxline').forEach(e => e.remove());
+  const els = [], rows = []; let unknown = 0;
+  for (const el of feed.children){
+    const ev = el.__meta?.ev; if (!ev) continue;
+    const line = ctxLine.get(ev.source_uuid) ?? null;
+    const st = ctxState(ev, line, ctx);
+    // With no answer at all the header says so once; a mark on every message would be the noise all over again.
+    const chip = st === 'unknown' && ctx?.state !== 'ok' ? null : st, was = (st || '') + '/' + (chip || '');
+    if (el.__ctxWas !== was){ el.__ctxWas = was; el.dataset.ctx = st || ''; ctxChip(el, chip); }
+    if (chip === 'unknown') unknown++;
+    if (st && st !== 'never'){ els.push(el); rows.push({ line, ms: Date.parse(ev.ts) || null }); }
+  }
+  for (const [at, kind, text] of ctxLines(rows, ctx, ctx?.name || 'this mind', ctxWhen)){
+    const d = document.createElement('div'); d.className = `ctxline ${kind}`; d.textContent = text;
+    feed.insertBefore(d, els[at]);
+  }
+  // Thinking, dividers and the like are not messages; they go with what is around them.
+  const cutEl = feed.querySelector(':scope > .ctxline.cut'); let above = Boolean(cutEl);
+  for (const el of feed.children){ if (el === cutEl) above = false; el.classList.toggle('ctx-above', above && !el.dataset.ctx && el.id !== 'earlier'); }
+  const ok = ctx?.state === 'ok', b = document.getElementById('ctxview'), name = ctx?.name || 'this mind';
+  b.className = ok ? '' : 'off';
+  b.textContent = !ok ? 'context ?' : (ctxNow ? `what ${name} has` : 'everything') + (unknown ? ` \u00b7 ${unknown} can\u2019t tell` : '');
+  b.title = !ok ? `Can\u2019t tell what is still in context: ${ctx?.why || 'not asked yet'}`
+    : `${ctx.messages.in_context} of ${ctx.messages.all} messages are still in context. Click to ${ctxNow ? 'show everything' : `see only what ${name} has now`}.`;
+  document.getElementById('ctxwhere').textContent = ok
+    ? `${ctx.messages.in_context} of ${ctx.messages.all} messages are still in front of ${name}. The rest is dimmed; nothing is lost. As of ${new Date(ctx.as_of * 1000).toLocaleTimeString()}, from the Observatory.`
+    : `Can\u2019t tell: ${ctx?.why || 'not asked yet'}.${ctx?.state === 'not-set-up' ? ' To set it up, see docs/CONTEXT-VIEW.md in the mirror\u2019s folder.' : ''}`;
+  if (!ok && ctxNow) ctxShow(false);
+  ctxNotesCard(); nfCount();
+  if (stick) window.scrollTo(0, document.body.scrollHeight);
+  else if (top?.offsetParent) window.scrollBy(0, top.getBoundingClientRect().top - y);
+}
+function ctxChip(el, st){
+  el.querySelector(':scope > .who > .ctxchip')?.remove();
+  const who = el.querySelector(':scope > .who');
+  // A dimmed whole page needs no label on every row; the lines say it. The chip is for what can be done, or not known.
+  if (!who || !st || st === 'in' || st === 'compacted') return;
+  const c = document.createElement(st === 'moved' && CAN_SEND ? 'button' : 'span'); c.className = 'ctxchip';
+  c.textContent = st === 'moved' && CAN_SEND ? '\u21a9 ask to bring back' : CTX_SAY[st];
+  if (st === 'moved' && CAN_SEND) c.onclick = () => ctxAsk(el.__meta.ev);
+  who.appendChild(c);
+}
+/** Put a request in the message box. Never sends it. */
+function ctxCompose(text){
+  input.value = (input.value.trim() ? input.value.replace(/\s+$/, '') + '\n\n' : '') + text + '\n';
+  input.dispatchEvent(new Event('input')); input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+}
+async function ctxAsk(ev){
+  let p = null;
+  try { p = (await (await fetch(`${BASE}/context/pointer?uuid=${encodeURIComponent(ev.source_uuid)}`)).json()).pointer; } catch { /* said below */ }
+  const what = noiseView(ev).text.split(/\s+/).join(' ').trim(), quote = what.length > 90 ? what.slice(0, 90) + '\u2026' : what;
+  const which = `${ev.from?.kind === 'human' ? 'my message' : 'the message'} of ${ctxWhen(Date.parse(ev.ts))}, \u201c${quote}\u201d`;
+  ctxCompose(p?.exact ? `Please bring this back into your context from Ferry\u2019s archive: ${which}\n${p.fetch}`
+    : p ? `Please bring this back into your context from Ferry\u2019s archive: ${which}\nIt is one of these few:\n${p.fetch}`
+    : `Please bring this back into your context from Ferry\u2019s archive: ${which}\nI don\u2019t have its exact place, so please search the archive for it instead of fetching a long stretch.`);
+}
+
+/** In "what the mind has", Ferry's own notes stand where the moved-out part was. */
+function ctxNotesCard(){
+  let d = document.getElementById('ctxnotes');
+  if (!ctxNow || ctx?.state !== 'ok' || ctx.start_line === ctx.compaction_line){ d?.remove(); return; }
+  if (!d){
+    d = document.createElement('details'); d.id = 'ctxnotes';
+    d.innerHTML = '<summary></summary><div class="list"></div>';
+    d.addEventListener('toggle', async () => {
+      const list = d.querySelector('.list'); if (!d.open || list.childElementCount) return;
+      list.textContent = 'loading…';
+      let notes = null; try { notes = (await (await fetch(`${BASE}/context/notes`)).json()).notes; } catch { /* said below */ }
+      list.replaceChildren(...(notes || []).map(n => {
+        const r = document.createElement('div'); r.className = 'note';
+        const t = document.createElement('span'); t.textContent = n.private ? `[private, ${Math.round(n.tokens || 0)} tokens]` : `${n.role}: ${n.gist}`; r.appendChild(t);
+        if (!n.private && CAN_SEND){ const b = document.createElement('button'); b.className = 'ctxchip'; b.textContent = '\u21a9'; b.title = 'Ask to bring this back';
+          b.onclick = () => ctxCompose(`Please bring this back into your context from Ferry\u2019s archive: \u201c${n.gist}\u2026\u201d\n${n.fetch}`); r.appendChild(b); }
+        return r;
+      }));
+      if (!notes) list.textContent = 'Could not read the notes just now.';
+    });
+  }
+  d.querySelector('summary').textContent = `${ctx.messages.all - ctx.messages.in_context} older messages are out. ${ctx.name || 'The mind'} keeps ${ctx.notes} one-line notes about them; open to read.`;
+  const at = feed.querySelector(':scope > .ctxline.cut') || feed.querySelector(':scope > [data-ctx=in]');
+  if (at && at.nextSibling !== d) feed.insertBefore(d, at.classList.contains('cut') ? at.nextSibling : at);
+}
+
+async function ctxShow(on){
+  ctxNow = on && ctx?.state === 'ok';
+  document.body.classList.toggle('ctx-now', ctxNow);
+  earlierBtn.classList.remove('ctx-done');
+  if (!ctxNow){ ctxDraw(); return; }
+  // "What it has" is only true if all of it is here: load back to the cut.
+  const reached = () => [...feed.children].some(el => el.dataset.ctx === 'moved' || el.dataset.ctx === 'compacted');
+  document.getElementById('ctxview').textContent = 'loading…';
+  for (let i = 0; i < 40 && ctxNow && !reached() && earlierBtn.classList.contains('show') && earliestSeq; i++){ await loadPage(500); await ctxRefresh(); }
+  earlierBtn.classList.toggle('ctx-done', reached());
+  ctxDraw(); window.scrollTo(0, document.body.scrollHeight);
+}
+document.getElementById('ctxview').onclick = e => {
+  if (ctx?.state === 'ok') nfApply(() => ctxShow(!ctxNow)); else { e.stopPropagation(); openSettings(true); }
+};
+setInterval(() => { if (!document.hidden) ctxPoll(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ctxPoll(); });
 
 let __target = null;   // when set, add() builds into this instead of the feed
 function renderInto(container, ev){ __target = container; try { render(ev, true); } finally { __target = null; } }
@@ -1096,7 +1339,7 @@ es.addEventListener('resync', () => {
   earliestSeq = null;
   nfCount();
 });
-es.onopen = () => { dot.className = 'dot live'; nfSync(); };
+es.onopen = () => { dot.className = 'dot live'; nfSync(); ctxPoll(); };
 es.onerror = () => { dot.className = 'dot down'; stat.textContent = 'reconnecting…'; };
 
 

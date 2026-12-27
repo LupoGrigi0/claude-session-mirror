@@ -22,6 +22,7 @@
  * Cairn-2001
  */
 
+import { ContextView } from './context.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -792,12 +793,12 @@ function cleanFilters(v) {
 }
 
 const profilePath = path.join(cfg.dataDir, 'profile.json');
-let profileCache = { at: 0, mtime: 0, value: { glyph: null, color: null } };
+let profileCache = { at: 0, mtime: 0, value: { glyph: null, color: null, observatory: null } };
 function readProfile() {
   let mtime = 0;
-  try { mtime = fs.statSync(profilePath).mtimeMs; } catch { profileCache.mtime = 0; return { glyph: null, color: null }; }
+  try { mtime = fs.statSync(profilePath).mtimeMs; } catch { profileCache.mtime = 0; return { glyph: null, color: null, observatory: null }; }
   if (mtime === profileCache.mtime) return profileCache.value;
-  let value = { glyph: null, color: null };
+  let value = { glyph: null, color: null, observatory: null };
   try {
     const raw = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
     // Cut by GRAPHEME CLUSTER, not by code point.
@@ -816,10 +817,21 @@ function readProfile() {
     if (typeof raw.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw.color.trim())) {
       value.color = raw.color.trim();
     }
+    // Where this mind's Context Observatory answers, for the context view. This
+    // machine or the tailnet only: the mirror fetches it, so it may not be made
+    // to fetch anything else.
+    if (typeof raw.observatory === 'string') {
+      const m = /^http:\/\/(127\.0\.0\.1|localhost|100\.\d{1,3}\.\d{1,3}\.\d{1,3}):\d{1,5}$/.exec(raw.observatory.trim().replace(/\/+$/, ''));
+      if (m) value.observatory = m[0]; else log('profile.json: "observatory" ignored, expected http://127.0.0.1:<port>');
+    }
   } catch (err) { log(`profile.json ignored: ${err.message}`); }
   profileCache = { at: Date.now(), mtime, value };
   return value;
 }
+
+const contextView = new ContextView({
+  who: { instance: cfg.instance, instanceDisplay: cfg.display, speaker: stubIdentity() || { id: 'user', kind: 'human', display: 'User' } },
+  transcript: () => cfg.transcript, observatory: () => readProfile().observatory, log });
 
 // --- health/observability counters -------------------------------------------
 const stats = { hooks: 0, events: 0, clients: 0, dropped: 0, lastEventAt: null, startedAt: Date.now() };
@@ -1141,7 +1153,7 @@ const server = http.createServer(async (req, res) => {
   // earlier run in full mode is still on disk, and replaying it here would hand
   // back the very session content this mode exists to withhold.
   if (cfg.mode === 'permissions') {
-    for (const r of ['/history', '/blob/', '/file/', '/upload']) {
+    for (const r of ['/history', '/blob/', '/file/', '/upload', '/context']) {
       if (p === r || p.startsWith(r)) {
         res.writeHead(404, { 'Content-Type': 'application/json' })
            .end(JSON.stringify({ ok: false, error: 'not available in permissions mode' }));
@@ -1633,6 +1645,26 @@ const server = http.createServer(async (req, res) => {
     broadcastEphemeral({ type: 'filters', body: filters });    // other open tabs and devices
     reply(200, { ok: true });
     return;
+  }
+
+  // ---- /context : what the mind still has in front of it (src/context.mjs).
+  // Reading only. The page asks for lines once per message, then only for changes.
+  if (p === '/context' || p.startsWith('/context/')) {
+    const reply = (code, o) => res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(o));
+    if (req.method === 'GET' && p === '/context') { reply(200, { ...await contextView.now(), name: cfg.display }); return; }
+    if (req.method === 'GET' && p === '/context/notes') { reply(200, { notes: await contextView.notes() }); return; }
+    if (req.method === 'GET' && p === '/context/midturn') { reply(200, { messages: await contextView.midTurn().catch(() => []) }); return; }
+    if (req.method === 'GET' && p === '/context/pointer') { reply(200, { pointer: await contextView.pointer(url.searchParams.get('uuid') || '') }); return; }
+    if (req.method === 'POST' && p === '/context/lines') {
+      if (!sameOrigin(req)) { res.writeHead(403).end('cross-origin'); return; }
+      let ids = null;
+      try { ids = JSON.parse(await readBody(req)).uuids; } catch { /* refused below */ }
+      if (!Array.isArray(ids) || ids.length > 2000 || !ids.every(u => typeof u === 'string' && u.length <= 64)) { reply(400, { error: 'expected {uuids: [...]}, at most 2000' }); return; }
+      try { reply(200, { lines: await contextView.lines(ids) }); }
+      catch (err) { reply(200, { lines: {}, why: `the session file could not be read (${err.code || err.message})` }); }
+      return;
+    }
+    res.writeHead(404).end('not found'); return;
   }
 
   if (req.method === 'GET' && p === '/history') {
