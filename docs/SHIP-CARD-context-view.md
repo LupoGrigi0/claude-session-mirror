@@ -126,6 +126,23 @@ he answered with the order above. Take it up only if he asks for it.
 
 ---
 
+## Where the rows stand (Cairn, 2026-12-27, `db1227c`; "built" is not green until someone else re-ran it)
+
+| row | state |
+|---|---|
+| A1 | built; **waiting for Forge's captured-body run.** One check from the inside: the page says my context begins with Hark's ring of 12-13 03:24, and that is what I have right after Ferry's notes |
+| A2, A3, A12 | built; `test/context-view.mjs`: every way of not knowing has a name, and none draws "in context" |
+| A4 | the cut comes from the Observatory. The page moves it past plain text that Ferry archived after the last tool call (1 message on my session); told Zara |
+| A5 | partly: re-asks every 30 s and shows its age. **Not built: "being moved out"** (the page can't know WHICH messages a running curation will take) |
+| A6 | built; 256 of 256 on my live session |
+| A7 | built: curations and compactions as dated lines |
+| A8 | built; exact place for 128 of 371 moved-out messages, a short range for 43, none for 200 whose notes Ferry has folded together (the request then asks the mind to search). **Not yet tried on a mind** |
+| A9 | by design (reads files, one local HTTP service); the hour-long comparison not run |
+| A10 | **open.** Medians 12-17% slower, but single runs vary by a factor of two. Needs a quieter measurement, and Forge's big log |
+| A11 | built; separate counts. Not tested by anyone but me |
+| O1, O5 | `docs/CONTEXT-VIEW.md`; nobody else has followed it yet |
+| O2, O3, O4 | open (O4: another schema gives "can't tell", tested with a stub only) |
+
 ## Open questions (they change rows)
 
 1. ~~When the rules can't be read, what happens to the live conversation?~~ **Settled (Zara, Axiom):** it keeps showing; see B5.
@@ -156,3 +173,4 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-27 — B0, only Lupo's devices: **Cairn**, after Axiom asked how far off a login is. Can ship before everything else on this card. Needs from Lupo: which devices.
 - 2026-12-27 — How a level is declared: **Zara** (proposal).
 - 2026-12-27 — The order for authentication, and level (a) waits for it: **Lupo**. B0 (device list) taken off the MUST rows and parked: **Cairn**.
+- 2026-12-27 — Mid-turn messages that older mirrors never recorded are put back from the session file: **Cairn**. Without them A6 was false (13 missing).
