@@ -1,7 +1,8 @@
 # Ship card: "What does this mind have in front of it?" (web mirror)
 
-**Owner:** Cairn-2001 · **Written:** 2026-12-27 · **Status: DRAFT.** Freezes when Zara, Axiom, and one of Forge or Lodestone have
-attacked it. **Asked for by Lupo; chosen by Cairn** (2026-12-13, first pointed out by Lupo via Zara, 12-01).
+**Owner:** Cairn-2001 · **Written:** 2026-12-27 · **Status: PART A FROZEN 2026-12-27**, after attacks by
+Forge, Zara, Axiom and Hark. New wishes go to the V2 list. **Part B is not frozen:** it waits for how a level is declared (Zara's
+proposal; Axiom and Lupo to agree). **Asked for by Lupo; chosen by Cairn** (2026-12-13, first pointed out by Lupo via Zara, 12-01).
 
 ## Goal
 
