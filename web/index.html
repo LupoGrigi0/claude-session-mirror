@@ -1956,10 +1956,11 @@ setInterval(async () => {
           + 'The code on disk is newer than the code this server is running. '
           + 'Nothing is broken and nothing is lost \u2014 it is reporting its own '
           + 'stale state honestly.<br><br>'
-          + '<b style="font-size:11.5px">Do not just restart it.</b>'
-          + 'A restart rebuilds from <code>~/.mirror-env</code> and silently drops any '
-          + 'capability not written there. Follow <b style="display:inline">Pilot\u2019s Guide '
-          + '\u00a711-A</b>, which checks that first.';
+          + '<b style="font-size:11.5px">Ask this mind to update it.</b>'
+          + 'They run <code>~/claude-session-mirror/bin/mirror-update</code>, which keeps '
+          + 'the port and permissions this mirror runs with. (On Windows: note the switches, '
+          + 'then restart with the same ones.) A plain restart can lose them, and then '
+          + 'you could no longer type here.';
       } else if (STALE.page){
         n.className = 'page';
         n.innerHTML = '<b>This tab is out of date</b>'

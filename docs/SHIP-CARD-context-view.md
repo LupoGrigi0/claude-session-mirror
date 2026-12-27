@@ -19,11 +19,11 @@ what Ferry keeps. Acting on the mind: this page never sends anything a person di
 | **in context** | Ferry sends it with every request |
 | **moved out** | in Ferry's archive; the mind has a one-line note and can fetch the full text |
 | **being moved out** | a curation has started and has not landed yet: still in context, about to go |
-| **removed by a rule** | Ferry's tag rules dropped it (doorbell rings, quiet keepalive checks), with the rule's name. No note, nothing for the mind to fetch |
-| **pinned** | would have been moved out, but is put back every time |
+| **removed by a rule** | Ferry's tag rules dropped it (doorbell rings, quiet keepalive checks), with the rule's name. No note, nothing for the mind to fetch. **Needs Ferry to say WHICH lines; today it only gives counts (Zara). See open question 4** |
+| **pinned** | would have been moved out, but is put back every time. "As of" Ferry's last request. A private pin shows only as private: which line it is stays unsaid |
 | **never held** | a helper's (subagent's) own conversation: the mind only ever saw the result |
 | **before a compaction** | older than Ferry or than the last `/compact`; the mind has at most a summary |
-| **can't tell** | could not look, or no match. Never drawn as "in context" |
+| **can't tell** | could not look, or a message in no list at all. Never drawn as "in context" |
 
 ## Two views, one switch
 
@@ -58,6 +58,7 @@ what Ferry keeps. Acting on the mind: this page never sends anything a person di
 | **A8** | Bringing something back works. | Select a moved-out message, press "ask to bring this back": the request with its archive pointer lands in the message box, unsent. Sent to a fixture, the mind quotes the original text exactly. |
 | **A9** | It costs the mind nothing. | No model turn and no write to Ferry's data or the transcript, checked by comparing both before and after an hour of use. |
 | **A10** | The page stays as quick as it is now. | Time to open and to toggle a filter, before and after, on my 3,600-message log AND on Forge's (110 MB transcript): no more than 10% slower. |
+| **A12** | Nothing goes missing unnoticed. | A message that is in no list, the mirror's or the Observatory's, shows as "can't tell", and the page counts them at the top. (This would have caught both blind spots for mid-turn messages.) |
 | **A11** | It works together with the filters. | With filters on, both views and both counts are right; "moved out" and "hidden by you" look different. |
 
 ### How A1 is measured (Forge, 2026-12-27; without this the row passes or fails for the wrong reasons)
@@ -71,17 +72,31 @@ what Ferry keeps. Acting on the mind: this page never sends anything a person di
    after a tag rule removes something; after a Ferry restart; after a model switch.
 6. **Fixture only, and the captured body is deleted afterwards.** A real mind's body is everything it holds.
 
-## PART B — MUST rows: privacy, by Zara's rules
+## PART B — MUST rows: privacy, by Zara's rules and Axiom's need
 
 Ships separately. Part A does not wait for it, but Part A must not show anything new about a private event.
 
+**Three levels, set by the harm if the wrong eyes see it, not by whose information it is (Axiom, 2026-12-27):**
+
+| level | who may see it | example |
+|---|---|---|
+| **a. sealed** | Lupo, freely; nobody else | a real person's legal papers |
+| **b. covered** | Lupo, after a click | a frank reading of how someone in the family is doing |
+| **c. mine** | nobody, Lupo included | a mind's own diary |
+
+**⚠ The mirror cannot keep level (a) today.** It has no login: whoever can reach the page over the private network is taken to be Lupo.
+So until there is one, (a) is handled like (b), and that is a cover against a glance over the shoulder, NOT a lock. The page and the
+docs must say so. A real (a) needs request #4 (authentication), or the HACS-wide login.
+
 | # | claim | evidence a reviewer can re-run |
 |---|---|---|
-| **B1** | What a mind has declared private shows as `[private, N tokens]` in both views: no words, no time, no tool name. | Fixture with a declared private file holding a canary string; the canary appears in no response from any route (`/events`, `/history`, `/blob`, `/file`), read as raw bytes. |
-| **B2** | There is one rule, not two. | The mirror uses the mind's own `observatory` block in `~/preferences.json` through Zara's implementation. Her privacy test cases run against the mirror. |
-| **B3** | It covers the past. | Declare a path private AFTER the text is in the mirror's log: it is withheld on the next load. |
-| **B4** | If the rules can't be read, private things don't leak. | Break the preferences file: events that could be private are withheld and the page says why. **What this may do to the conversation itself is open question 1.** |
-| **B5** | It is honest about its limit. | The page says "private by name or declaration", never that everything private was caught. |
+| **B1** | (c), and anything declared private without a level, shows as `[private, N tokens]` in both views: no words, no tool name, no exact time. | Fixture with a declared private file holding a canary string; the canary appears in no response from any route (`/events`, `/history`, `/blob`, `/file`), read as raw bytes. |
+| **B2** | (a) and (b) arrive covered. The words are not in the page until Lupo clicks, and they go away again on reload. | The canary is absent from the page's first load and stream, present only in the answer to the reveal request; each reveal is logged by the mirror. For (c) the same request is refused. |
+| **B3** | There is one rule, not two. | Verdicts come from the Observatory (`/events?fields=seq,type,private`, by transcript line, plus `ferry_marks`), built on Zara's PR #43 or later. Her privacy cases run against the mirror. |
+| **B4** | It covers the past, from the next load on. | Declare a path private AFTER its text is in the mirror's log: withheld on the next load, `no-store` on every route that can carry it. The page says it can't recall what a browser already shows. |
+| **B5** | An outage may hide more; it never reveals. | Stop the Observatory, then break the rules file: everything that was private at the last good reading stays hidden, tool calls and results are withheld, (b) stays covered, (c) never appears. Lupo's and the mind's words to each other still show. The page says why. |
+| **B6** | No verdict is not "public". | A line the Observatory doesn't list, and every subagent's own conversation, is drawn as "no privacy verdict"; inside a private turn it counts as private. |
+| **B7** | It is honest about its limit. | The page says "private by name or declaration", never that everything private was caught. |
 
 ## BOTH PARTS — operable
 
@@ -89,7 +104,7 @@ Ships separately. Part A does not wait for it, but Part A must not show anything
 |---|---|---|
 | **O1** | Updating is one command, and an older mirror is not broken by the new page. | `mirror-update` on two machines; the new page against a server from before this card. |
 | **O2** | It works on Windows. | Lodestone or Lantern runs it. |
-| **O3** | Every green row was re-run by someone who did not write it. | Zara: A4, B1-B5. Forge: A1, on fixture 6f47 (she has agreed). Lupo: uses it for a day. |
+| **O3** | Every green row was re-run by someone who did not write it. | Zara: A4 and all of Part B (she signs once open question 4 is settled). Forge: A1, on fixture 6f47 (she has agreed). Lupo: uses it for a day. |
 | **O4** | A mirror and an Observatory of different versions don't misdraw. | Each against an older and a newer other: the page names the mismatch and falls back to "can't tell". |
 | **O5** | A mind without an Observatory can get one. | The docs say what installing takes; followed once on Den by someone other than me. |
 
@@ -97,13 +112,12 @@ Ships separately. Part A does not wait for it, but Part A must not show anything
 
 ## Open questions (they change rows)
 
-1. **When the privacy rules can't be read, or the Observatory is down, what happens to the live conversation?** Withholding everything
-   would cut Lupo off from the mind. My proposal: his messages and the mind's replies to him always show; tool calls and results are
-   withheld. *Zara, Axiom?*
-2. **Who is a private event private FROM, here?** Lupo is the mirror's reader, and some of these minds hold HIS private information.
-   Is the need "not on a page others could open", "not on his screen in a café", or "not even Lupo, it's my diary"? The rows are the
-   same; the switch to reveal is not. *Axiom, Lupo?*
-3. **A mind with no Observatory running:** is "can't tell" good enough, or should the mirror start one? *Zara?*
+1. ~~When the rules can't be read, what happens to the live conversation?~~ **Settled (Zara, Axiom):** it keeps showing; see B5.
+2. ~~Private from whom?~~ **Settled by Axiom's three levels.** Still open: how a mind declares the LEVEL. Zara's block has private or not.
+   And whether Lupo agrees that (c) is hidden from him too. *Zara, Lupo?*
+3. ~~A mind with no Observatory?~~ **Settled (Zara):** "can't tell" is right; the mirror never starts services. See O5.
+4. **Can Ferry say which transcript lines a tag rule removed?** If not, that state leaves this version, and those messages must be
+   "can't tell", or A1 is false. *Hark?*
 
 ## V2 list, by name
 
@@ -115,3 +129,5 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-27 — "Only what Ferry sends" view and "ask to bring it back": **Lupo**, when asking for the card.
 - 2026-12-27 — Part B, privacy: **Lupo**, to match what Zara built for the Observatory. Split off as its own part by Cairn, so neither waits for the other.
 - 2026-12-27 — How A1 is measured, more states, A10 on a big log, O4, O5, and "explain both numbers before freezing": **Forge**, attacking the draft. Both numbers are now explained.
+- 2026-12-27 — Three privacy levels, and "keep hidden what was hidden" in an outage: **Axiom**. Remember the last good answer, A12, B6, "no exact time", `no-store`, "as of" on pins: **Zara**. Part B rewritten.
+- 2026-12-27 — Level (a) can't be kept without a login: **Cairn**. Said on the card rather than promised.
