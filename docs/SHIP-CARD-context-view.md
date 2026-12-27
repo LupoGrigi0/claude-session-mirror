@@ -95,6 +95,8 @@ today's limit, known and accepted for now. The page and docs say so.
 4. Then the mirror and all our other web pages add authentication. The mirror knows who is reading, and level (a) becomes real.
 5. SSL, and with it push notifications.
 
+The mirror and the Observatory each get their own key then (Lupo). That is also what someone else running their own HACS would need.
+
 Until step 4, `partner` is treated as `covered`, and minds keep the most sensitive material out of their sessions.
 
 **Parked, not planned: a list of allowed devices** (Cairn). Tailscale vouches for each address, so a mirror could answer only Lupo's
