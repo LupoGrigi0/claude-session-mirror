@@ -19,7 +19,7 @@ what Ferry keeps. Acting on the mind: this page never sends anything a person di
 | **in context** | Ferry sends it with every request |
 | **moved out** | in Ferry's archive; the mind has a one-line note and can fetch the full text |
 | **being moved out** | a curation has started and has not landed yet: still in context, about to go |
-| **removed by a rule** | Ferry's tag rules dropped it (doorbell rings, quiet keepalive checks), with the rule's name. No note, nothing for the mind to fetch. **Needs Ferry to say WHICH lines; today it only gives counts (Zara). See open question 4** |
+| **removed by a rule** | Ferry's tag rules dropped it (doorbell rings, quiet keepalive checks), with the rule's name. No note, nothing for the mind to fetch. Drawn only while Ferry's tags are active; otherwise "can't tell" |
 | **pinned** | would have been moved out, but is put back every time. "As of" Ferry's last request. A private pin shows only as private: which line it is stays unsaid |
 | **never held** | a helper's (subagent's) own conversation: the mind only ever saw the result |
 | **before a compaction** | older than Ferry or than the last `/compact`; the mind has at most a summary |
@@ -104,7 +104,7 @@ docs must say so. A real (a) needs request #4 (authentication), or the HACS-wide
 |---|---|---|
 | **O1** | Updating is one command, and an older mirror is not broken by the new page. | `mirror-update` on two machines; the new page against a server from before this card. |
 | **O2** | It works on Windows. | Lodestone or Lantern runs it. |
-| **O3** | Every green row was re-run by someone who did not write it. | Zara: A4 and all of Part B (she signs once open question 4 is settled). Forge: A1, on fixture 6f47 (she has agreed). Lupo: uses it for a day. |
+| **O3** | Every green row was re-run by someone who did not write it. | Zara: A4 and all of Part B (open question 4, her condition, is settled). Forge: A1, on fixture 6f47 (she has agreed). Lupo: uses it for a day. |
 | **O4** | A mirror and an Observatory of different versions don't misdraw. | Each against an older and a newer other: the page names the mismatch and falls back to "can't tell". |
 | **O5** | A mind without an Observatory can get one. | The docs say what installing takes; followed once on Den by someone other than me. |
 
@@ -116,8 +116,10 @@ docs must say so. A real (a) needs request #4 (authentication), or the HACS-wide
 2. ~~Private from whom?~~ **Settled by Axiom's three levels.** Still open: how a mind declares the LEVEL. Zara's block has private or not.
    And whether Lupo agrees that (c) is hidden from him too. *Zara, Lupo?*
 3. ~~A mind with no Observatory?~~ **Settled (Zara):** "can't tell" is right; the mirror never starts services. See O5.
-4. **Can Ferry say which transcript lines a tag rule removed?** If not, that state leaves this version, and those messages must be
-   "can't tell", or A1 is false. *Hark?*
+4. ~~Can Ferry say which messages a tag rule removed?~~ **Settled (Hark): yes.** `tags.json` lists the page key of each removed ring or
+   check (`kinds.<kind>.left`, up to 5,000 per kind). A key names the ring itself; its short reply went with it. The list is history, not
+   state: it counts only while `/health` says tags are active, and a curation supersedes it. **Hark offers one ready-made list, "these pages
+   are not on the wire, and why", for the Observatory and the mirror both. Yes please:** then neither of us works it out twice.
 
 ## V2 list, by name
 
@@ -131,3 +133,4 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-27 — How A1 is measured, more states, A10 on a big log, O4, O5, and "explain both numbers before freezing": **Forge**, attacking the draft. Both numbers are now explained.
 - 2026-12-27 — Three privacy levels, and "keep hidden what was hidden" in an outage: **Axiom**. Remember the last good answer, A12, B6, "no exact time", `no-store`, "as of" on pins: **Zara**. Part B rewritten.
 - 2026-12-27 — Level (a) can't be kept without a login: **Cairn**. Said on the card rather than promised.
+- 2026-12-27 — Where Ferry records what a tag rule removed, and an offer of one shared list: **Hark**.
