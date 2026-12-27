@@ -60,6 +60,10 @@ def health(p):
 
 same = lambda a, b: a and b and all(a.get(k) == b.get(k) for k in ("mode", "can_send", "target"))
 
+if not os.path.isdir("/proc/self"):
+    sys.exit("This updater reads /proc, so it is Linux only; nothing was touched. On Windows: git pull --ff-only origin master,\n"
+             "then stop your mirror and start it again the way you normally do, with the same switches.")
+
 procs = mine()
 if git("status", "--porcelain", "--untracked-files=no"):
     sys.exit("STOPPED: your clone has local changes to tracked files. Commit or set them aside first; nothing was touched.")
