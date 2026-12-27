@@ -47,19 +47,19 @@ w(){ curl -s "http://127.0.0.1:$1/health" | node -e '
     process.stdout.write(JSON.stringify([String(w.session_running),
                                          String(w.channel_appears_deaf)]));});'; }
 
-CHAN=22090
+CHAN=29090
 CHAN_PORT=$CHAN node "$DIR/deafchan.mjs" & CH=$!
 sleep 0.6
 trap 'kill $CH ${S1:-} ${S2:-} 2>/dev/null; rm -rf "$DIR"' EXIT
 
 echo "== 1/2. no tmux configured: null liveness, and deaf STILL works =="
-S1=$(boot 22089 $CHAN "" a)
-for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:22089/health" >/dev/null 2>&1 && break; sleep 0.25; done
-V=$(w 22089); echo "  before send: $V"
+S1=$(boot 29089 $CHAN "" a)
+for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:29089/health" >/dev/null 2>&1 && break; sleep 0.25; done
+V=$(w 29089); echo "  before send: $V"
 case "$V" in '["null",'*) ok 1 "session_running is null when unconfigured (not false)";; *) ok 0 "session_running is null when unconfigured (not false)";; esac
-curl -s -X POST "http://127.0.0.1:22089/send" -H 'Content-Type: application/json' -d '{"text":"probe A"}' >/dev/null 2>&1
+curl -s -X POST "http://127.0.0.1:29089/send" -H 'Content-Type: application/json' -d '{"text":"probe A"}' >/dev/null 2>&1
 sleep 3.5
-V=$(w 22089); echo "  after send : $V"
+V=$(w 29089); echo "  after send : $V"
 case "$V" in '["null","true"]') ok 1 "null liveness does NOT suppress a real deaf verdict";; *) ok 0 "null liveness does NOT suppress a real deaf verdict";; esac
 kill $S1 2>/dev/null; S1=""
 
@@ -70,17 +70,17 @@ if ! command -v tmux >/dev/null 2>&1; then
 else
   GONE="mirror-test-nosuch-$$"
   tmux has-session -t "$GONE" 2>/dev/null && tmux kill-session -t "$GONE"
-  S2=$(boot 22088 $CHAN "$GONE" b)
-  for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:22088/health" >/dev/null 2>&1 && break; sleep 0.25; done
+  S2=$(boot 29088 $CHAN "$GONE" b)
+  for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:29088/health" >/dev/null 2>&1 && break; sleep 0.25; done
   # Liveness is sampled only while a message is outstanding -- so send FIRST.
   # Before any send, session_running is legitimately null: nobody has looked.
-  V=$(w 22088); echo "  before send: $V"
+  V=$(w 29088); echo "  before send: $V"
   case "$V" in '["null",'*) ok 1 "session_running null before anything is outstanding (not looked yet)";; *) ok 0 "session_running null before anything is outstanding (not looked yet)";; esac
-  curl -s -X POST "http://127.0.0.1:22088/send" -H 'Content-Type: application/json' -d '{"text":"probe B"}' >/dev/null 2>&1
+  curl -s -X POST "http://127.0.0.1:29088/send" -H 'Content-Type: application/json' -d '{"text":"probe B"}' >/dev/null 2>&1
   sleep 3.5
-  V=$(w 22088); echo "  liveness   : $V"
+  V=$(w 29088); echo "  liveness   : $V"
   case "$V" in '["false",'*) ok 1 "session_running false once sampled: tmux has no such session";; *) ok 0 "session_running false once sampled: tmux has no such session";; esac
-  V=$(w 22088); echo "  verdict : $V"
+  V=$(w 29088); echo "  verdict : $V"
   case "$V" in '["false","null"]') ok 1 "deaf WITHHELD (null) when the mind is not running";; *) ok 0 "deaf WITHHELD (null) when the mind is not running";; esac
   grep -q "SESSION IS NOT RUNNING" "$DIR/b.log" && ok 1 "names NOT RUNNING, not deaf" || ok 0 "names NOT RUNNING, not deaf"
   grep -q "NEVER seen arriving" "$DIR/b.log" && ok 0 "must NOT announce deaf" || ok 1 "must NOT announce deaf"

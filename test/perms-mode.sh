@@ -11,7 +11,7 @@
 # If any route hands back a byte of that, the mode is a lie.
 set -u
 DIR=$(mktemp -d)
-PORT=22097
+PORT=29097
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pass=0; fail=0
 ok(){ if [ "$1" = "1" ]; then echo "  ok  $2"; pass=$((pass+1)); else echo "FAIL  $2"; fail=$((fail+1)); fi; }
@@ -41,14 +41,14 @@ http.createServer((req,res)=>{
     return;
   }
   res.writeHead(404).end('{}');
-}).listen(21999,'127.0.0.1');
+}).listen(29999,'127.0.0.1');
 EOF
 node "$DIR/chan.mjs" & CHAN=$!
 
 # NOTE: MIRROR_TRANSCRIPT is deliberately SET. The mode must ignore it.
 MIRROR_INSTANCE=permtest MIRROR_MODE=permissions \
 MIRROR_TRANSCRIPT="$DIR/session.jsonl" MIRROR_DATA_DIR="$DIR/data" \
-MIRROR_CHANNEL_URL=http://127.0.0.1:21999 \
+MIRROR_CHANNEL_URL=http://127.0.0.1:29999 \
 MIRROR_BIND=127.0.0.1 MIRROR_PORT=$PORT \
 node "$SRC/src/mirror-server.mjs" > "$DIR/log" 2>&1 &
 SRV=$!
@@ -109,8 +109,8 @@ echo "7. read and write are orthogonal (F1, as Bastion corrected it)"
 # The combination is LEGITIMATE — don't publish my session, but let me talk to
 # you — and is what a root session wants. What must never happen is a write
 # grant arriving by flag ORDERING rather than by being asked for.
-TD2=$(mktemp -d); printf '{"instanceId":"Flag-0000","channelPort":21999}' > "$TD2/.hacs-identity"
-run_flags(){ HOME=/tmp HACS_IDENTITY_FILE="$TD2/.hacs-identity" MIRROR_PORT=22094 \
+TD2=$(mktemp -d); printf '{"instanceId":"Flag-0000","channelPort":29999}' > "$TD2/.hacs-identity"
+run_flags(){ HOME=/tmp HACS_IDENTITY_FILE="$TD2/.hacs-identity" MIRROR_PORT=29094 \
   timeout 2 bash "$SRC/bin/mirror-start.sh" "$@" 2>&1 | head -12; }
 A=$(run_flags --permissions-only)
 B=$(run_flags --permissions-only --with-input)
@@ -148,7 +148,7 @@ ok "$([ "$CODE" = "403" ] && echo 1 || echo 0)" "POST /interrupt -> $CODE (refus
 echo
 echo "11. the mode is sticky in the data dir (F4)"
 ok "$([ -f "$DIR/data/.permissions-only" ] && echo 1 || echo 0)" "marker written on first permissions start"
-FULLOUT=$(MIRROR_INSTANCE=permtest MIRROR_TRANSCRIPT="$DIR/session.jsonl"   MIRROR_DATA_DIR="$DIR/data" MIRROR_BIND=127.0.0.1 MIRROR_PORT=22096   node "$SRC/src/mirror-server.mjs" 2>&1)
+FULLOUT=$(MIRROR_INSTANCE=permtest MIRROR_TRANSCRIPT="$DIR/session.jsonl"   MIRROR_DATA_DIR="$DIR/data" MIRROR_BIND=127.0.0.1 MIRROR_PORT=29096   node "$SRC/src/mirror-server.mjs" 2>&1)
 FRC=$?
 ok "$([ "$FRC" != "0" ] && echo 1 || echo 0)" "a FULL-mode start against that dir refuses to boot ($FRC)"
 ok "$(echo "$FULLOUT" | grep -qi 'refusing to start' && echo 1 || echo 0)" "and says so loudly"
@@ -165,7 +165,7 @@ echo "the marker records WHY it was written"
 LD=$(mktemp -d); mkdir -p "$LD/data"
 printf '%s\n' '{"seq":1,"type":"user_message","body":{"text":"published"}}' > "$LD/data/latch.jsonl"
 OUT=$(MIRROR_INSTANCE=latch MIRROR_MODE=permissions MIRROR_DATA_DIR="$LD/data" \
-      MIRROR_BIND=127.0.0.1 MIRROR_PORT=22092 MIRROR_CHANNEL_URL=http://127.0.0.1:21999 \
+      MIRROR_BIND=127.0.0.1 MIRROR_PORT=29092 MIRROR_CHANNEL_URL=http://127.0.0.1:29999 \
       timeout 6 node "$SRC/src/mirror-server.mjs" 2>&1)
 ok "$([ -f "$LD/data/.permissions-only" ] && echo 1 || echo 0)" "still marks (privacy latch is not weakened)"
 ok "$(grep -q 'AUTO-MARKED' "$LD/data/.permissions-only" && echo 1 || echo 0)" \
@@ -177,7 +177,7 @@ ok "$(echo "$OUT" | grep -q 'silent capability downgrade' && echo 1 || echo 0)" 
 
 FD=$(mktemp -d); mkdir -p "$FD/data"
 OUT2=$(MIRROR_INSTANCE=fresh MIRROR_MODE=permissions MIRROR_DATA_DIR="$FD/data" \
-       MIRROR_BIND=127.0.0.1 MIRROR_PORT=22091 MIRROR_CHANNEL_URL=http://127.0.0.1:21999 \
+       MIRROR_BIND=127.0.0.1 MIRROR_PORT=29091 MIRROR_CHANNEL_URL=http://127.0.0.1:29999 \
        timeout 6 node "$SRC/src/mirror-server.mjs" 2>&1)
 ok "$([ -f "$FD/data/.permissions-only" ] && echo 1 || echo 0)" "a FRESH dir still marks normally"
 ok "$(grep -q 'AUTO-MARKED' "$FD/data/.permissions-only" && echo 0 || echo 1)" \
@@ -195,22 +195,22 @@ echo "interrupt is OFF by default in FULL mode too (Lodestone, Windows port)"
 FD2=$(mktemp -d); mkdir -p "$FD2/data"
 printf '%s\n' '{"type":"summary","summary":"t"}' > "$FD2/s.jsonl"
 MIRROR_INSTANCE=fullint MIRROR_TRANSCRIPT="$FD2/s.jsonl" MIRROR_DATA_DIR="$FD2/data" \
-  MIRROR_BIND=127.0.0.1 MIRROR_PORT=22090 \
+  MIRROR_BIND=127.0.0.1 MIRROR_PORT=29090 \
   node "$SRC/src/mirror-server.mjs" > "$FD2/log" 2>&1 &
 IP=$!
-for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:22090/health" >/dev/null 2>&1 && break; sleep 0.25; done
-ok "$(curl -s http://127.0.0.1:22090/health | grep -q '"interrupt": false' && echo 1 || echo 0)" \
+for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:29090/health" >/dev/null 2>&1 && break; sleep 0.25; done
+ok "$(curl -s http://127.0.0.1:29090/health | grep -q '"interrupt": false' && echo 1 || echo 0)" \
    "full mode, tmux name present, interrupt still DISABLED"
-ok "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:22090/interrupt \
-      -H "Origin: http://127.0.0.1:22090" | grep -q '403' && echo 1 || echo 0)" \
+ok "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:29090/interrupt \
+      -H "Origin: http://127.0.0.1:29090" | grep -q '403' && echo 1 || echo 0)" \
    "POST /interrupt -> 403 without the grant"
 kill $IP 2>/dev/null; sleep 0.4
 MIRROR_INSTANCE=fullint2 MIRROR_TRANSCRIPT="$FD2/s.jsonl" MIRROR_DATA_DIR="$FD2/data2" \
-  MIRROR_BIND=127.0.0.1 MIRROR_PORT=22090 MIRROR_ALLOW_INTERRUPT=1 \
+  MIRROR_BIND=127.0.0.1 MIRROR_PORT=29090 MIRROR_ALLOW_INTERRUPT=1 \
   node "$SRC/src/mirror-server.mjs" > "$FD2/log2" 2>&1 &
 IP=$!
-for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:22090/health" >/dev/null 2>&1 && break; sleep 0.25; done
-ok "$(curl -s http://127.0.0.1:22090/health | grep -q '"interrupt": true' && echo 1 || echo 0)" \
+for _ in $(seq 1 40); do curl -sf "http://127.0.0.1:29090/health" >/dev/null 2>&1 && break; sleep 0.25; done
+ok "$(curl -s http://127.0.0.1:29090/health | grep -q '"interrupt": true' && echo 1 || echo 0)" \
    "and ENABLED when explicitly asked for"
 kill $IP 2>/dev/null; rm -rf "$FD2"
 

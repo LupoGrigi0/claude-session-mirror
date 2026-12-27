@@ -12,7 +12,7 @@
 #   * a bridge restart does not lose a held request
 set -u
 DIR=$(mktemp -d)
-PORT=22199
+PORT=29199
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PERM_HOOK_DIR="$DIR/perm" PERM_HOOK_POLL_MS=200
 pass=0; fail=0

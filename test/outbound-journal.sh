@@ -16,8 +16,8 @@
 #   7. the journal is never served over HTTP
 set -u
 DIR=$(mktemp -d)
-PORT=22098
-CHAN=22097
+PORT=29098
+CHAN=29097
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pass=0; fail=0
 ok(){ if [ "$1" = "1" ]; then echo "  ok  $2"; pass=$((pass+1)); else echo "FAIL  $2"; fail=$((fail+1)); fi; }

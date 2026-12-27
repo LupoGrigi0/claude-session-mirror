@@ -65,10 +65,10 @@ field(){ python3 -c "import json,sys;d=json.load(sys.stdin);k='$1';print(json.du
 
 echo
 echo "1. CONTROL: the fields exist at all (a missing field would pass every check below by accident)"
-echo ok > "$DIR/mode"; node "$DIR/chan.mjs" "$DIR/mode" 21991 & sleep 0.6
-boot 22091 "$DIR/dataA" http://127.0.0.1:21991 || exit 1
+echo ok > "$DIR/mode"; node "$DIR/chan.mjs" "$DIR/mode" 29991 & sleep 0.6
+boot 29091 "$DIR/dataA" http://127.0.0.1:29991 || exit 1
 sleep 2.5
-HA=$(curl -s http://127.0.0.1:22091/health)
+HA=$(curl -s http://127.0.0.1:29091/health)
 for f in pending_permissions_known pending_poll_ok pending_poll_error pending_permissions_scope pending_subagents_enumerated; do
   ok "$([ "$(echo "$HA" | field $f)" != "<MISSING>" ] && echo 1 || echo 0)" "/health carries $f"
 done
@@ -81,24 +81,24 @@ ok "$([ "$(echo "$HA" | field pending_poll_error)" = "null" ] && echo 1 || echo 
 
 echo
 echo "3. D — NO channel URL at all: never looked once, must NOT read as OK"
-boot 22092 "$DIR/dataD" || exit 1
+boot 29092 "$DIR/dataD" || exit 1
 sleep 2.5
-HD=$(curl -s http://127.0.0.1:22092/health)
+HD=$(curl -s http://127.0.0.1:29092/health)
 ok "$([ "$(echo "$HD" | field pending_permissions_known)" = "false" ] && echo 1 || echo 0)" "known=false with no channel URL"
 ok "$([ "$(echo "$HD" | field pending_permissions_count)" = "0" ] && echo 1 || echo 0)" "count is still 0 (which is why count alone cannot be trusted)"
 ok "$(echo "$HD" | field pending_poll_error | grep -qi 'MIRROR_CHANNEL_URL' && echo 1 || echo 0)" "the error NAMES the missing config"
 
 echo
 echo "4. C/B — channel present but failing: HTTP 500, then unreachable"
-echo boom > "$DIR/mode2"; node "$DIR/chan.mjs" "$DIR/mode2" 21992 & sleep 0.6
-boot 22093 "$DIR/dataE" http://127.0.0.1:21992 || exit 1
+echo boom > "$DIR/mode2"; node "$DIR/chan.mjs" "$DIR/mode2" 29992 & sleep 0.6
+boot 29093 "$DIR/dataE" http://127.0.0.1:29992 || exit 1
 sleep 2.5
-HE=$(curl -s http://127.0.0.1:22093/health)
+HE=$(curl -s http://127.0.0.1:29093/health)
 ok "$([ "$(echo "$HE" | field pending_permissions_known)" = "false" ] && echo 1 || echo 0)" "known=false when the channel 500s and never succeeded"
 ok "$(echo "$HE" | field pending_poll_error | grep -q '500' && echo 1 || echo 0)" "the error carries the HTTP status"
-boot 22094 "$DIR/dataF" http://127.0.0.1:21999 || exit 1   # nothing listening on 21999
+boot 29094 "$DIR/dataF" http://127.0.0.1:29999 || exit 1   # nothing listening on 29999
 sleep 2.5
-HF=$(curl -s http://127.0.0.1:22094/health)
+HF=$(curl -s http://127.0.0.1:29094/health)
 ok "$([ "$(echo "$HF" | field pending_permissions_known)" = "false" ] && echo 1 || echo 0)" "known=false when nothing is listening"
 ok "$(echo "$HF" | field pending_poll_error | grep -qi 'unreachable' && echo 1 || echo 0)" "the error says unreachable"
 
@@ -117,7 +117,7 @@ ok "$([ "$(echo "$HA" | field pending_subagents_enumerated)" = "false" ] && echo
 echo
 echo "7. a real request still shows up (the fix must not break the working path)"
 echo one > "$DIR/mode"; sleep 3
-H2=$(curl -s http://127.0.0.1:22091/health)
+H2=$(curl -s http://127.0.0.1:29091/health)
 ok "$([ "$(echo "$H2" | field pending_permissions_count)" = "1" ] && echo 1 || echo 0)" "count rises to 1"
 ok "$([ "$(echo "$H2" | field pending_permissions_known)" = "true" ] && echo 1 || echo 0)" "and it is still known=true"
 

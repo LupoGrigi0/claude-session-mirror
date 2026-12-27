@@ -25,7 +25,7 @@ ok(){ if [ "$1" = "1" ]; then echo "  ok  $2"; pass=$((pass+1)); else echo "FAIL
 DIR=$(mktemp -d); trap 'rm -rf "$DIR"' EXIT
 INST="$DIR/inst"; FAKEHOME="$DIR/home"
 mkdir -p "$INST" "$FAKEHOME"
-printf '{"instanceId":"lt","channelPort":21999}\n' > "$INST/.hacs-identity"
+printf '{"instanceId":"lt","channelPort":29999}\n' > "$INST/.hacs-identity"
 SLUG=$(echo "$INST" | sed 's/[^a-zA-Z0-9]/-/g')
 CH="$INST/.claude/projects/$SLUG"; UH="$FAKEHOME/.claude/projects/$SLUG"
 
@@ -55,7 +55,7 @@ run(){  # run the launcher with a controlled environment, capture stderr
   ( cd "$SCRATCH" && env -i PATH="$PATH" HOME="$FAKEHOME" \
       HACS_IDENTITY_FILE="$INST/.hacs-identity" \
       ${1:+CLAUDE_CODE_SESSION_ID="$1"} \
-      MIRROR_BIND=127.0.0.1 MIRROR_PORT=22087 \
+      MIRROR_BIND=127.0.0.1 MIRROR_PORT=29087 \
       timeout 10 "$SRC/bin/mirror-start.sh" --with-input 2>&1 )
 }
 
@@ -115,7 +115,7 @@ echo "7. an unparseable identity fails LEGIBLY, not with a lie"
 BAD=$(mktemp -d); mkdir -p "$BAD"
 printf 'not json at all\n' > "$BAD/.hacs-identity"
 OUT6=$(cd "$SCRATCH" && env -i PATH="$PATH" HOME="$FAKEHOME" HACS_IDENTITY_FILE="$BAD/.hacs-identity" \
-        MIRROR_BIND=127.0.0.1 MIRROR_PORT=22087 \
+        MIRROR_BIND=127.0.0.1 MIRROR_PORT=29087 \
         timeout 10 "$SRC/bin/mirror-start.sh" --with-input 2>&1)
 ok "$(grep -q 'could not parse' <<<"$OUT6" && echo 1 || echo 0)" "says it could not PARSE, not that the file is missing"
 ok "$(grep -qF "$BAD/.hacs-identity" <<<"$OUT6" && echo 1 || echo 0)" "names the file"
@@ -143,7 +143,7 @@ rm -f "$INST/.claude-session-id"
 OUT7=$(cd "$SCRATCH" && env -i PATH="$SHIM:$PATH" HOME="$FAKEHOME" \
         HACS_IDENTITY_FILE="$INST/.hacs-identity" \
         CLAUDE_CODE_SESSION_ID=sid1 \
-        MIRROR_BIND=127.0.0.1 MIRROR_PORT=22087 \
+        MIRROR_BIND=127.0.0.1 MIRROR_PORT=29087 \
         timeout 10 "$SRC/bin/mirror-start.sh" --with-input 2>&1)
 ok "$(grep -qE '^instance +: *lt *$' <<<"$OUT7" && echo 1 || echo 0)" \
    "instance id is exactly 'lt', not the banner + lt"
@@ -183,7 +183,7 @@ printf '{"type":"user","message":{"role":"user","content":"x"}}\n' \
 
 OUT8=$(cd "$RINST" && env -i PATH="$PATH" HOME="$RINST" \
         HACS_IDENTITY_FILE="$RINST/.hacs-identity" \
-        MIRROR_BIND=127.0.0.1 MIRROR_PORT=22091 \
+        MIRROR_BIND=127.0.0.1 MIRROR_PORT=29091 \
         timeout 10 "$SRC/bin/mirror-start.sh" 2>&1)
 
 ok "$(grep -q 'refusing to guess twice' <<<"$OUT8" && echo 0 || echo 1)" \

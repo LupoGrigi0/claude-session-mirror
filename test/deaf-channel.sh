@@ -18,8 +18,8 @@
 #   5. the channel answering {"ok":true} does not suppress any of the above
 set -u
 DIR=$(mktemp -d)
-PORT=22096
-CHAN=22095
+PORT=29096
+CHAN=29095
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pass=0; fail=0
 ok(){ if [ "$1" = "1" ]; then echo "  ok  $2"; pass=$((pass+1)); else echo "FAIL  $2"; fail=$((fail+1)); fi; }

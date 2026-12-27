@@ -31,13 +31,28 @@ for f in test/*.sh; do
   echo "  ok      $f"
 done
 
+# Tests own 29000-29999; 21xxx/22xxx is where real mirrors and bridges live.
+# 2026-12-27: transcript-unreadable.sh used 22092 for its fake channel. That had
+# become Hark's real bridge, the fake could not bind, nobody checked, and the test
+# typed "probe while unreadable" into a live mind. commands.sh and pending-unknown.sh
+# had been "failing" for weeks for the same reason: they were testing other
+# people's mirrors. So: never a live-range port, and never a port in use.
+if bad=$(grep -nE '\b2[12][0-9]{3}\b' test/*.sh test/*.mjs | grep -v '^test/run-all.sh:'); then
+  echo "  LIVE-RANGE PORT in a test (use 29xxx):"; echo "$bad" | sed 's/^/      /'; exit 1
+fi
+for p in $(grep -ohE '\b29[0-9]{3}\b' test/*.sh test/*.mjs | sort -u); do
+  if ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; then
+    echo "  PORT $p is in use; a test would talk to whoever owns it. Not running."; exit 1
+  fi
+done
+
 echo
 echo "== running =="
 total=0
 for f in test/*.mjs; do
   printf '  %-26s ' "$f"
   if out=$(node "$f" 2>&1); then
-    n=$(grep -c '^  ok' <<<"$out"); total=$((total+n)); echo "all passed ($n)"
+    n=$(grep -cE '^ *ok ' <<<"$out"); total=$((total+n)); echo "all passed ($n)"
   else
     echo "FAILED"; echo "$out" | grep -E '^FAIL' | sed 's/^/      /'; fail=1
   fi

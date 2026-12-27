@@ -16,7 +16,7 @@
 # sections 8-10; here we only need the capability switched on.
 set -u
 DIR=$(mktemp -d)
-PORT=22099
+PORT=29099
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pass=0; fail=0
 ok(){ if [ "$1" = "1" ]; then echo "  ok  $2"; pass=$((pass+1)); else echo "FAIL  $2"; fail=$((fail+1)); fi; }

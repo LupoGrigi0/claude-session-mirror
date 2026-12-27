@@ -20,8 +20,8 @@
 #   4. a later good line restores readable, and the deaf machinery works again
 set -u
 DIR=$(mktemp -d)
-PORT=22093
-CHAN=22092
+PORT=29093
+CHAN=29092
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pass=0; fail=0
 ok(){ if [ "$1" = "1" ]; then echo "  ok  $2"; pass=$((pass+1)); else echo "FAIL  $2"; fail=$((fail+1)); fi; }
