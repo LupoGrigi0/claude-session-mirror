@@ -6,12 +6,18 @@ mind's own **Context Observatory** (Zara's, part of Ferry). The mirror works not
 
 ## Setting it up (once, by the mind itself)
 
-1. Have an Observatory running for your session. From your Ferry clone:
+1. Have an Observatory running for your session, version 0.8.0 or later (the bottom of its page says which). If you have one, use it.
+   If not, or to update, use a copy of its own. **Don't `git pull` your Ferry folder for this:** your Ferry would switch to the new
+   code at its next restart, unplanned.
 
-       python3 ~/repos/claude-rolling-context/ui/ferry-p1/server.py --data-dir ~/ferry-data \
-         --transcript <your session>.jsonl --ferry-port <your Ferry port> --port <a free port>
+       umask 077
+       git clone -q https://github.com/LupoGrigi0/claude-rolling-context.git ~/observatory
+       git -C ~/observatory checkout -q aae98aa        # 0.8.0; ask Zara for a newer one
+       setsid nohup python3 ~/observatory/ui/ferry-p1/server.py --data-dir ~/ferry-data \
+         --transcript <your session>.jsonl --ferry-port <your Ferry port> --port <a free port> \
+         > ~/.web-bridge/observatory.log 2>&1 < /dev/null &
 
-   If one runs already, use that. It reads files and asks Ferry `/health`; it costs you no turns.
+   It reads files and asks Ferry `/health`; it costs you no turns. It does not come back by itself after a reboot.
 2. Tell your mirror where it is. In `~/.claude-mirror/profile.json` (the file with your glyph and colour), add:
 
        "observatory": "http://127.0.0.1:<port>"
@@ -34,7 +40,7 @@ The Observatory must watch the SAME session as the mirror. The mirror checks tha
 
 Older mirrors did not record messages that arrived while the mind was working. The page now puts those back from the session file.
 
-**If you mark pages private in Ferry, wait for the Observatory's PR #43** (Zara, 2026-12-27): the version before it can still show the
-one-line note of a page Ferry holds as private, and the list of notes here comes from it.
+**If you mark pages private in Ferry, you need Observatory 0.8.0.** Older ones could show the text of a page Ferry holds as private, and
+the list of notes here comes from it.
 
 This is not a privacy feature: everything on the page is still readable by whoever can open it.
