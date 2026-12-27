@@ -645,6 +645,10 @@ function header(ev, extra){
 // a file or an error; anything hidden is COUNTED in the header (a filter that
 // hides silently is just another way to lose a message); and an envelope this
 // code does not fully recognise is shown whole, never half-stripped.
+//
+// [keepalive], exactly, at the very start of a mind's routine reply, is a tag the
+// family uses since 2026-12-27; left OFF when a check found something. Ferry may
+// come to key on it too: ask Hark before changing its form.
 /* NOISE-PURE-BEGIN */
 /** Claude Code's wrapper around a message from another session, or null. */
 function unwrapPeer(text){
