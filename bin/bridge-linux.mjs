@@ -58,8 +58,8 @@
 import http from 'node:http';
 import { spawn, execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { appendFileSync, chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, rmSync, existsSync } from 'node:fs';
+import { resolve, dirname, join } from 'node:path';
 
 const cfg = {
   port:    Number(process.env.BRIDGE_PORT || 22091),
@@ -74,8 +74,14 @@ const cfg = {
 };
 const HOST = '127.0.0.1';   // never anything else; see header
 
+// Owner only, like the mirror's data (Zara found this one, 2026-12-27). The umask
+// also covers what the relay's `claude -p` writes. Never chmod a home directory:
+// people set BRIDGE_WORKDIR and BRIDGE_LOG, and 0700 there would cut others off.
+process.umask(0o077);
 mkdirSync(dirname(cfg.log), { recursive: true });
-mkdirSync(cfg.workdir, { recursive: true });
+mkdirSync(cfg.workdir, { recursive: true, mode: 0o700 });
+if (resolve(cfg.workdir) !== resolve(process.env.HOME || '/tmp'))
+  try { chmodSync(cfg.workdir, 0o700); } catch (err) { console.error(`WARNING: ${cfg.workdir} is not owner-only (${err.code})`); }
 
 function log(obj) {
   const line = JSON.stringify({ ts: new Date().toISOString(), ...obj });

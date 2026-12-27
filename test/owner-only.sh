@@ -19,5 +19,13 @@ ok "$([ -s "$DIR/data/own.jsonl" ] && echo 1)" "the log was written (else the re
 ok "$([ "$(stat -c %a "$DIR/data")" = 700 ] && echo 1)" "an existing 775 directory is closed: $(stat -c %a "$DIR/data")"
 n=$(find "$DIR/data" -mindepth 1 -not -name old-file.json -perm /go+rwx | wc -l)
 ok "$([ "$n" = 0 ] && echo 1)" "nothing written since is open to group or others ($n)"
+# the bridge's folder, and never a home directory
+mkdir -p "$DIR/h/.web-bridge"; chmod 755 "$DIR/h"; chmod 775 "$DIR/h/.web-bridge"
+bridge(){ HOME="$DIR/h" BRIDGE_TARGET=t BRIDGE_PORT=29113 BRIDGE_CLAUDE=/bin/true "$@" timeout 3 node "$SRC/bin/bridge-linux.mjs" > "$DIR/blog" 2>&1; }
+bridge env
+ok "$([ "$(stat -c %a "$DIR/h/.web-bridge")" = 700 ] && echo 1)" "the bridge closes its folder: $(stat -c %a "$DIR/h/.web-bridge")"
+ok "$([ "$(find "$DIR/h/.web-bridge" -type f | wc -l)" -gt 0 ] && [ "$(find "$DIR/h/.web-bridge" -type f -perm /go+rwx | wc -l)" = 0 ] && echo 1)" "and what it writes there"
+bridge env BRIDGE_WORKDIR="$DIR/h"
+ok "$([ "$(stat -c %a "$DIR/h")" = 755 ] && echo 1)" "a home directory used as workdir is left alone"
 echo "passed=$pass failed=$fail"
 exit $((fail > 0))
