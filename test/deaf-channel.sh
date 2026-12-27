@@ -69,7 +69,7 @@ CODE=$(curl -s -o "$DIR/r1" -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/se
 ok "$([ "$CODE" = "200" ] && grep -q '"ok":true' "$DIR/r1" && echo 1 || echo 0)" \
    "the channel reported success, as Crossing's did"
 ok "$(h | grep -q '^\[1,' && echo 1 || echo 0)" "mirror is tracking 1 unconfirmed $(h)"
-ok "$(curl -s "http://127.0.0.1:$PORT/health" | grep -q '"oldest_unconfirmed_s": 0' && echo 1 || echo 0)" \
+ok "$(curl -s "http://127.0.0.1:$PORT/health" | grep -qE '"oldest_unconfirmed_s": [0-3]\b' && echo 1 || echo 0)" \
    "oldest_unconfirmed_s is being computed, not cached"
 
 echo

@@ -288,7 +288,38 @@ export function attributeUserEntry(entry, ctx = {}) {
   return human;                                             // legacy, see above
 }
 
+/**
+ * A message that arrived while the mind was MID-TURN, as the `user` entry it
+ * would have been otherwise — or null.
+ *
+ * Claude Code does not write these as `user` entries. They land as
+ * `type:'attachment'` / `attachment.type:'queued_command'`, which this file
+ * skipped, so the mind read and answered messages the page never showed. Lupo's
+ * went missing exactly when a mind was busy (2026-12-27).
+ *
+ * MEASURED on one transcript, Claude Code 2.1.222 -> 2.1.285, 182 of them: 37
+ * human, 54 peer, 60 channel, 31 task notices. None of the human or peer ones
+ * ALSO appears as a `user` entry, so rendering them duplicates nothing. (The
+ * `queue-operation` records for the same messages do repeat them: keep ignoring.)
+ * Re-check on any upgrade.
+ *
+ * Attribution rule is the one below, unchanged: only positive evidence makes it
+ * the human. Without it the text is the harness's.
+ */
+export function midTurnEntry(entry) {
+  const a = entry?.attachment;
+  if (entry?.type !== 'attachment' || a?.type !== 'queued_command') return null;
+  const content = typeof a.prompt === 'string' ? [{ type: 'text', text: a.prompt }]
+                : Array.isArray(a.prompt) ? a.prompt : null;
+  if (!content) return null;
+  const origin = a.origin || (a.humanTurn === true ? { kind: 'human' } : undefined);
+  return { ...entry, type: 'user', origin,
+           promptSource: origin?.kind === 'human' ? 'queued' : 'system',
+           message: { role: 'user', content } };
+}
+
 export function normalizeEntry(entry, ctx = {}) {
+  entry = midTurnEntry(entry) || entry;
   const type = entry?.type;
   if (!CONVERSATIONAL.has(type)) return [];
 

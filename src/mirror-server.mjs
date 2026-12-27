@@ -764,6 +764,23 @@ if (cfg.mode === 'full') setInterval(() => {
 const graphemeSeg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const graphemes = (s) => [...graphemeSeg.segment(s)].map(x => x.segment);
 
+// The page's noise filters, kept here so a phone and a laptop share one list.
+// Display preferences only: nothing in this process reads them.
+const filtersPath = path.join(cfg.dataDir, 'filters.json');
+function readFilters() {
+  try { return cleanFilters(JSON.parse(fs.readFileSync(filtersPath, 'utf8'))); }
+  catch { return null; }                 // never saved, or unreadable
+}
+function cleanFilters(v) {
+  if (!v || typeof v !== 'object' || !Array.isArray(v.rules) || v.rules.length > 200) return null;
+  const rules = [];
+  for (const r of v.rules) {
+    if (typeof r?.s !== 'string' || !r.s.trim() || r.s.length > 500) return null;
+    rules.push({ s: r.s, on: !!r.on, start: !!r.start });
+  }
+  return { peer: !!v.peer, harness: !!v.harness, rules };
+}
+
 const profilePath = path.join(cfg.dataDir, 'profile.json');
 let profileCache = { at: 0, mtime: 0, value: { glyph: null, color: null } };
 function readProfile() {
@@ -1579,6 +1596,32 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(502, {'Content-Type':'application/json'})
          .end(JSON.stringify({ ok:false, error: err.message }));
     }
+    return;
+  }
+
+  // ---- /filters : the page's noise filters, shared between a person's devices.
+  if (p === '/filters' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+       .end(JSON.stringify({ ok: true, filters: readFilters() }));
+    return;
+  }
+  if (p === '/filters' && req.method === 'POST') {
+    if (!sameOrigin(req)) { res.writeHead(403).end('cross-origin'); return; }
+    if (!/^application\/json/i.test(req.headers['content-type'] || '')) {
+      res.writeHead(415).end('content-type must be application/json'); return;
+    }
+    const who = resolveIdentity(req);
+    if (!mayWrite(who)) { res.writeHead(401).end('unauthenticated'); return; }
+    let filters = null;
+    try { filters = cleanFilters(JSON.parse(await readBody(req))); } catch { /* refused below */ }
+    const reply = (code, o) => res.writeHead(code, { 'Content-Type': 'application/json' }).end(JSON.stringify(o));
+    if (!filters) { reply(400, { ok: false, error: 'not a filter list' }); return; }
+    try {
+      fs.writeFileSync(filtersPath + '.tmp', JSON.stringify(filters, null, 1), { mode: 0o600 });
+      fs.renameSync(filtersPath + '.tmp', filtersPath);
+    } catch (err) { reply(500, { ok: false, error: `could not save: ${err.code || err.message}` }); return; }
+    broadcastEphemeral({ type: 'filters', body: filters });    // other open tabs and devices
+    reply(200, { ok: true });
     return;
   }
 

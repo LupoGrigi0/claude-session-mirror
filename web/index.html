@@ -385,7 +385,8 @@
          autocapitalize="off" spellcheck="false"><button id="nfadd">add</button></div>
     <div class="hint">Only hides things on this page: nothing is deleted, and the session is not told. Your own
       messages, questions and files are never hidden. Tap <em>anywhere</em> to match only at the <em>start</em> of a
-      message. Saved for this mind, in this browser.</div>
+      message.</div>
+    <div class="hint" id="nfwhere"></div>
   </div>
   <div class="sect">
     <div class="lbl">Sending files</div>
@@ -731,9 +732,45 @@ function nfApply(change){
   if (stick) window.scrollTo(0, document.body.scrollHeight);
   else if (top?.offsetParent) window.scrollBy(0, top.getBoundingClientRect().top - y);
 }
-function nfSave(){
-  try { localStorage.setItem(NF_KEY, JSON.stringify(nf)); } catch { /* quota: still applies to this tab */ }
-  nfApply(); nfPaint();
+function nfStore(){ try { localStorage.setItem(NF_KEY, JSON.stringify(nf)); } catch { /* quota: still applies to this tab */ } }
+function nfSave(){ nfStore(); nfApply(); nfPaint(); nfPush(); }
+
+// The mirror keeps the list, so every device shows the same one. localStorage is
+// the copy this page starts from, and all there is on a mirror too old to have
+// /filters. `nfShared`: null = not asked yet, false = this mirror cannot.
+let nfShared = null, nfNote = '';
+function nfSay(t){ nfNote = t; const e = document.getElementById('nfwhere'); if (e) e.textContent = t; }
+async function nfPush(){
+  if (!nfShared) return;
+  try {
+    const r = await fetch(`${BASE}/filters`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(nf) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    nfSay('Saved on this mind\u2019s mirror: the same on all your devices.');
+  } catch (err) { nfSay(`Saved in this browser only \u2014 the mirror did not take it (${err.message}).`); }
+}
+function nfAdopt(v){
+  nf = { peer: !!v?.peer, harness: !!v?.harness, rules: Array.isArray(v?.rules) ? v.rules : [] };
+  nfStore(); nfApply(); if (!settings.hidden) nfPaint();
+}
+async function nfSync(){
+  try {
+    const r = await fetch(`${BASE}/filters`);
+    if (r.status === 404){ nfShared = false; nfSay('Saved in this browser only: this mirror needs a restart to share them.'); return; }
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error(`HTTP ${r.status}`);
+    nfShared = true;
+    nfSay('Saved on this mind\u2019s mirror: the same on all your devices.');
+    // First contact from a browser that already had its own list: keep both, once.
+    let joined = true;
+    try { joined = localStorage.getItem(NF_KEY + ':joined') === '1'; localStorage.setItem(NF_KEY + ':joined', '1'); } catch { /* private tab */ }
+    const mine = nf, has = mine.peer || mine.harness || mine.rules.length;
+    if (!joined && has){
+      const s = d.filters || { peer: false, harness: false, rules: [] };
+      nfAdopt({ peer: s.peer || mine.peer, harness: s.harness || mine.harness,
+                rules: [...s.rules, ...mine.rules.filter(m => !s.rules.some(x => x.s === m.s))] });
+      nfPush();
+    } else if (d.filters) nfAdopt(d.filters);
+  } catch (err) { nfSay(`Could not ask the mirror (${err.message}); using this browser\u2019s copy.`); }
 }
 function nfPaint(){
   document.getElementById('nfpeer').checked = nf.peer;
@@ -1002,6 +1039,7 @@ es.addEventListener('mirror', e => {
       if (ev.ephemeral) renderPermissions(ev.body?.pending);
       return;
     }
+    if (ev.type === 'filters'){ if (ev.ephemeral) nfAdopt(ev.body); return; }
     if (ev.type === 'channel_state'){
       // The server derived this by watching sends fail to come back out. It is
       // pushed to EVERY viewer, not just whoever sent — a channel that has gone
@@ -1054,7 +1092,7 @@ es.addEventListener('resync', () => {
   earliestSeq = null;
   nfCount();
 });
-es.onopen = () => { dot.className = 'dot live'; };
+es.onopen = () => { dot.className = 'dot live'; nfSync(); };
 es.onerror = () => { dot.className = 'dot down'; stat.textContent = 'reconnecting…'; };
 
 
