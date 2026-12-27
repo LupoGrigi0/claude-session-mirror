@@ -86,10 +86,17 @@ Ships separately. Part A does not wait for it, but Part A must not show anything
 
 **⚠ The mirror cannot keep level (a) today.** It has no login: whoever can reach the page over the private network is taken to be Lupo.
 So until there is one, (a) is handled like (b), and that is a cover against a glance over the shoulder, NOT a lock. The page and the
-docs must say so. A real (a) needs request #4 (authentication), or the HACS-wide login.
+docs must say so.
+
+**A way to most of (a) without a login (Cairn, measured 2026-12-27): answer only Lupo's own devices.** Tailscale authenticates every
+address on the network, so an address can't be faked from another machine. The mirror sees it on each connection: Lupo's laptop
+arrives as `lupos-lap`, while anything running on .nexus arrives as .nexus itself. So the mirror can keep a list of allowed devices and
+refuse the rest. Row B0 below. **What it does not do:** tell people or minds apart who share one of those devices. Lodestone runs on
+`lupos-lap`. Only a login does that.
 
 | # | claim | evidence a reviewer can re-run |
 |---|---|---|
+| **B0** | Only the devices on the mind's list can read the page or type into it. | From .nexus and from a tailnet device not on the list: every route except a bare `/health` is refused. From Lupo's laptop and phone: everything works. With an empty or unreadable list: refused, and the reason is in the mirror's log. An SSH command that shows the list, so Lupo can't be locked out. |
 | **B1** | (c), and anything declared private without a level, shows as `[private, N tokens]` in both views: no words, no tool name, no exact time. | Fixture with a declared private file holding a canary string; the canary appears in no response from any route (`/events`, `/history`, `/blob`, `/file`), read as raw bytes. |
 | **B2** | (a) and (b) arrive covered. The words are not in the page until Lupo clicks, and they go away again on reload. | The canary is absent from the page's first load and stream, present only in the answer to the reveal request; each reveal is logged by the mirror. For (c) the same request is refused. |
 | **B3** | There is one rule, not two. | Verdicts come from the Observatory (`/events?fields=seq,type,private`, by transcript line, plus `ferry_marks`), built on Zara's PR #43 or later. Her privacy cases run against the mirror. |
@@ -134,3 +141,4 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-27 — Three privacy levels, and "keep hidden what was hidden" in an outage: **Axiom**. Remember the last good answer, A12, B6, "no exact time", `no-store`, "as of" on pins: **Zara**. Part B rewritten.
 - 2026-12-27 — Level (a) can't be kept without a login: **Cairn**. Said on the card rather than promised.
 - 2026-12-27 — Where Ferry records what a tag rule removed, and an offer of one shared list: **Hark**.
+- 2026-12-27 — B0, only Lupo's devices: **Cairn**, after Axiom asked how far off a login is. Can ship before everything else on this card. Needs from Lupo: which devices.
