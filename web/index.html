@@ -321,6 +321,31 @@
   /* a render failure must be VISIBLE — see the catch in the stream handler */
   .renderfail{border:1px solid var(--err);border-left:3px solid var(--err);border-radius:8px;
               background:#241c22;color:var(--err);font:11.5px/1.5 var(--mono);padding:8px 11px}
+  /* noise: harness + peer text. Collapsed, dim, one line. Hidden is DISPLAY ONLY. */
+  details.noise{margin:4px 0;margin-right:var(--inset);border-left:2px solid var(--line);opacity:.75}
+  details.noise[open]{opacity:1;margin-top:10px;margin-bottom:10px}
+  details.noise>summary{cursor:pointer;list-style:none;padding:3px 10px;display:flex;gap:9px;
+                        align-items:baseline;font:11px var(--mono);color:var(--faint)}
+  details.noise>summary::-webkit-details-marker{display:none}
+  details.noise>summary::before{content:"▸";transition:transform .15s;display:inline-block;flex:none}
+  details.noise[open]>summary::before{transform:rotate(90deg)}
+  details.noise>summary .nname{flex:none;color:var(--dim)}
+  details.noise>summary .gist{flex:1;min-width:0;color:var(--faint)}
+  details.noise>summary .ntime{flex:none}
+  details.noise>.bd{padding:8px 14px;background:var(--panel);border-radius:0 8px 8px 0;overflow-wrap:anywhere}
+  #feed>.nf-hide{display:none}
+  body.nf-peek #feed>.nf-hide{display:block;opacity:.45;outline:1px dashed var(--line)}
+  #nfcount{background:none;border:1px solid var(--line);border-radius:6px;color:var(--faint);cursor:pointer;
+           font:11px var(--mono);padding:3px 7px;white-space:nowrap;flex:none}
+  #nfcount[hidden]{display:none}
+  body.nf-peek #nfcount{color:var(--cairn);border-color:var(--cairn)}
+  #settings .nfrow{display:flex;gap:8px;align-items:center;margin:6px 0;font:12px var(--mono);color:var(--dim)}
+  #settings label.nfrow{cursor:pointer}
+  #settings .nfrow .nftext{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--fg)}
+  #settings .nfrow button{background:none;border:1px solid var(--line);border-radius:6px;color:var(--faint);
+                          font:11px var(--mono);padding:4px 7px;cursor:pointer;flex:none}
+  #nfnew{flex:1;min-width:0;background:var(--raised);color:var(--fg);border:1px solid var(--line);
+         border-radius:6px;padding:7px 9px;font:12px var(--mono)}
   .empty{color:var(--faint);text-align:center;padding:60px 20px;font-style:italic}
   .empty.permsonly{font-style:normal;max-width:520px;margin:0 auto;text-align:left;
                    line-height:1.65;color:var(--dim);border:1px solid var(--line);
@@ -339,6 +364,7 @@
   <div id="ctx"><span id="ctxmodel"></span><span id="ctxbar"><span id="ctxfill"></span></span><span id="ctxpct"></span></div>
   <div id="viewers"></div>
   <div class="meta"><span id="act"></span><span id="stat">connecting…</span></div>
+  <button id="nfcount" hidden title="Messages hidden by your filters — click to peek at them"></button>
   <button id="gear" title="Settings" aria-expanded="false">⚙</button>
 </header>
 <div id="settings" hidden>
@@ -347,6 +373,19 @@
     <div class="lbl">Enter key</div>
     <button id="entertoggle"></button>
     <div class="hint" id="enterhint"></div>
+  </div>
+  <div class="sect" id="noise">
+    <div class="lbl">Filters</div>
+    <label class="nfrow"><input type="checkbox" id="nfpeer"> hide “peer” messages (doorbells, other minds)</label>
+    <label class="nfrow"><input type="checkbox" id="nfharness"> hide “harness” messages (reminders, task notices)</label>
+    <div class="hint">Unticked, they show as one collapsed line.</div>
+    <div class="lbl" style="margin-top:12px">Hide messages containing…</div>
+    <div id="nflist"></div>
+    <div class="nfrow"><input id="nfnew" placeholder="paste text, e.g. [keepalive]" autocomplete="off"
+         autocapitalize="off" spellcheck="false"><button id="nfadd">add</button></div>
+    <div class="hint">Only hides things on this page: nothing is deleted, and the session is not told. Your own
+      messages, questions and files are never hidden. Tap <em>anywhere</em> to match only at the <em>start</em> of a
+      message. Saved for this mind, in this browser.</div>
   </div>
   <div class="sect">
     <div class="lbl">Sending files</div>
@@ -497,6 +536,7 @@ const atBottom = () => window.innerHeight + window.scrollY >= document.body.offs
 // deliberately reaches back when you actually want history.
 const MAX_NODES = 1200;
 function add(el){
+  if (__meta){ el.__meta = __meta; nfMark(el); }
   if (__target){ __target.appendChild(el); return; }
   const stick = atBottom();
   feed.appendChild(el);
@@ -509,6 +549,7 @@ function add(el){
     if (!oldest) break;
     oldest.remove();
   }
+  nfCount();
   if (stick) window.scrollTo(0, document.body.scrollHeight);
 }
 
@@ -557,6 +598,9 @@ earlierBtn.addEventListener('click', async () => {
   loadingEarlier = true;
   earlierBtn.textContent = 'loading…';
   try{
+   // A page can be all hidden noise, and then the button looks broken: keep
+   // going until something visible turns up. Bounded; press again for more.
+   for (let page = 0; page < 8; page++){
     const r = await fetch(`${BASE}/history?before=${earliestSeq}&limit=150`);
     const d = await r.json();
     const built = [];
@@ -568,11 +612,13 @@ earlierBtn.addEventListener('click', async () => {
       // removing spins forever and freezes the tab.
       while (probe.firstChild) built.push(probe.removeChild(probe.firstChild));
     }
-    if (built.length) prepend(built);
+    if (built.length){ prepend(built); nfCount(); }
     earliestSeq = d.first_seq ?? earliestSeq;
     earlierBtn.classList.toggle('show', Boolean(d.more));
     earlierBtn.textContent = 'load earlier';
     if (!d.more) markHead(d.log_start);
+    if (!d.more || built.some(n => !n.classList.contains('nf-hide'))) break;
+   }
   } catch (err) { earlierBtn.textContent = 'load earlier (failed)'; console.error(err); }
   clearTimeout(guard);
   loadingEarlier = false;
@@ -588,10 +634,176 @@ function header(ev, extra){
   return { wrap: kind, node: w };
 }
 
+// --- noise -------------------------------------------------------------------
+// Lupo, 2026-12-24: "they tell me something and then 47 keepalives and events
+// occur and whatever they wanted or needed got lost." So: peer and harness text
+// collapses to one line, and a filter list can hide more. DISPLAY ONLY — the
+// log, the session, and what is sent are untouched.
+//
+// Rules that must survive an edit: never hide the human's own words, a question,
+// a file or an error; anything hidden is COUNTED in the header (a filter that
+// hides silently is just another way to lose a message); and an envelope this
+// code does not fully recognise is shown whole, never half-stripped.
+/* NOISE-PURE-BEGIN */
+/** Claude Code's wrapper around a message from another session, or null. */
+function unwrapPeer(text){
+  const m = /^\s*(?:Another Claude session sent a message:\s*)?<(cross-session-message|agent-message)\b([^>]*)>\n?([\s\S]*)<\/\1>([\s\S]*)$/
+            .exec(String(text ?? ''));
+  if (!m) return null;
+  // Only Claude Code's own trailing paragraph may be dropped. Anything else after
+  // the closing tag is content we do not understand, so do not strip at all.
+  const tail = m[4].trim();
+  if (tail && !/^(This came from another Claude session|That "other Claude session")/.test(tail)) return null;
+  const name = /\bfrom-name="([^"]*)"/.exec(m[2])?.[1] || (m[1] === 'agent-message' ? 'subagent' : 'peer');
+  const body = m[3].replace(/\s+$/, '');
+  // Typed into a mirror page. BOTH marks are needed — the bridge's session name and
+  // its label line — or it stays a peer. Same-user processes could forge this, so
+  // it earns a name on this page and nothing more; the "web" tag says how it came.
+  const w = /^web-bridge(-|$)/.test(name) && /^\[([^\]\n]+) via web-bridge\]\n([\s\S]*)$/.exec(body);
+  return w ? { human: w[1].split('@')[0], name, text: w[2] } : { human: null, name, text: body };
+}
+
+/** What to draw for an event, and what a filter may match. */
+function noiseView(ev){
+  const raw = String(ev.body?.text ?? '');
+  if (ev.type === 'user_message' && !ev.agent_id){
+    const p = unwrapPeer(raw);
+    if (p?.human)
+      return { cat: 'human', text: p.text, ev: { ...ev, via: 'web',
+               from: { ...ev.from, kind: 'human', display: p.human }, body: { ...ev.body, text: p.text } } };
+    if (p || ev.from?.id === 'peer') return { cat: 'peer', name: p?.name || 'peer', text: p ? p.text : raw, ev };
+    if (ev.from?.id === 'harness') return { cat: 'harness', name: 'harness', text: raw, ev };
+    return { cat: ev.from?.kind === 'human' ? 'human' : 'other', text: raw, ev };
+  }
+  if (ev.type === 'agent_result')
+    return { cat: 'harness', name: 'harness', title: ev.body?.title || 'notice', text: raw, ev };
+  if (ev.type === 'text') return { cat: 'mind', text: raw, ev };
+  if (ev.type === 'tool_use'){
+    let input = ''; try { input = JSON.stringify(ev.body?.input ?? ''); } catch { /* unprintable: match nothing */ }
+    return { cat: 'tool', text: input, ev };
+  }
+  return { cat: 'keep', text: '', ev };      // questions, files, errors, dividers: never filtered
+}
+
+/** Index of the rule hiding this, 'peer'/'harness' for a checkbox, or null = show. */
+function hiddenBy(meta, cfg){
+  if (!meta || meta.cat === 'human' || meta.cat === 'keep') return null;
+  if (meta.cat === 'peer' && cfg.peer) return 'peer';
+  if (meta.cat === 'harness' && cfg.harness) return 'harness';
+  const hay = ((meta.title ? meta.title + '\n' : '') + meta.text).toLowerCase();
+  const i = (cfg.rules || []).findIndex(r => {
+    const n = String(r?.s ?? '').trim().toLowerCase();
+    if (!r?.on || !n) return false;
+    return r.start ? meta.text.trimStart().toLowerCase().startsWith(n) : hay.includes(n);
+  });
+  return i < 0 ? null : i;
+}
+/* NOISE-PURE-END */
+
+const NF_KEY = 'mirror-noise:' + location.pathname.replace(/\/+$/, '');
+let nf = { peer: false, harness: false, rules: [] };
+function nfLoad(){
+  try {
+    const v = JSON.parse(localStorage.getItem(NF_KEY) || 'null');
+    if (v && typeof v === 'object')
+      nf = { peer: !!v.peer, harness: !!v.harness, rules: Array.isArray(v.rules) ? v.rules : [] };
+  } catch { /* unreadable: show everything */ }
+}
+nfLoad();
+let __meta = null;     // what the event being rendered is, for the filters
+
+function nfMark(el){ el.classList.toggle('nf-hide', hiddenBy(el.__meta, nf) !== null); }
+function nfCount(){
+  const n = feed.querySelectorAll(':scope > .nf-hide').length;
+  const b = document.getElementById('nfcount');
+  b.hidden = !n;
+  b.textContent = document.body.classList.contains('nf-peek') ? `showing ${n} hidden` : `${n} hidden`;
+  if (!n) document.body.classList.remove('nf-peek');
+}
+/** Re-apply every rule, keeping whatever is being read where it is on screen. */
+function nfApply(change){
+  const stick = atBottom();
+  const top = [...feed.children].find(c => c.offsetParent && c.getBoundingClientRect().bottom > 60);
+  const y = top?.getBoundingClientRect().top;
+  if (change) change();
+  for (const c of feed.children) if (c.__meta) nfMark(c);
+  nfCount();
+  if (stick) window.scrollTo(0, document.body.scrollHeight);
+  else if (top?.offsetParent) window.scrollBy(0, top.getBoundingClientRect().top - y);
+}
+function nfSave(){
+  try { localStorage.setItem(NF_KEY, JSON.stringify(nf)); } catch { /* quota: still applies to this tab */ }
+  nfApply(); nfPaint();
+}
+function nfPaint(){
+  document.getElementById('nfpeer').checked = nf.peer;
+  document.getElementById('nfharness').checked = nf.harness;
+  const list = document.getElementById('nflist');
+  const hits = {};
+  for (const c of feed.children) if (c.__meta){ const h = hiddenBy(c.__meta, nf); if (h !== null) hits[h] = (hits[h] || 0) + 1; }
+  list.replaceChildren(...nf.rules.map((r, i) => {
+    const row = document.createElement('div'); row.className = 'nfrow';
+    const on = document.createElement('input'); on.type = 'checkbox'; on.checked = !!r.on;
+    on.setAttribute('aria-label', 'filter on');
+    on.onchange = () => { r.on = on.checked; nfSave(); };
+    const t = document.createElement('span'); t.className = 'nftext';
+    t.textContent = r.s + (r.on ? `  (${hits[i] || 0})` : '');
+    const where = document.createElement('button'); where.textContent = r.start ? 'start' : 'anywhere';
+    where.title = 'Where the text must appear in the message';
+    where.onclick = () => { r.start = !r.start; nfSave(); };
+    const del = document.createElement('button'); del.textContent = '✕'; del.title = 'Remove this filter';
+    del.onclick = () => { nf.rules.splice(i, 1); nfSave(); };
+    row.append(on, t, where, del);
+    return row;
+  }));
+}
+function nfAdd(){
+  const box = document.getElementById('nfnew'), v = box.value.trim();
+  if (!v) return;
+  if (!nf.rules.some(r => r.s === v)) nf.rules.push({ s: v, on: true, start: false });
+  box.value = ''; nfSave();
+}
+document.getElementById('nfpeer').onchange = e => { nf.peer = e.target.checked; nfSave(); };
+document.getElementById('nfharness').onchange = e => { nf.harness = e.target.checked; nfSave(); };
+document.getElementById('nfadd').onclick = nfAdd;
+document.getElementById('nfnew').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); nfAdd(); } });
+// The list is rebuilt on click, so by the time the outside-click handler runs the
+// button is detached and looks "outside" — which would shut the panel every time.
+document.getElementById('noise').addEventListener('click', e => e.stopPropagation());
+document.getElementById('nfcount').onclick = () => nfApply(() => document.body.classList.toggle('nf-peek'));
+window.addEventListener('storage', e => { if (e.key === NF_KEY){ nfLoad(); nfApply(); nfPaint(); } });
+
+/** One collapsed line; the text is built only when it is opened. */
+function noiseCard(v){
+  const d = document.createElement('details');
+  d.className = 'noise ev';
+  const first = v.title || v.text.split('\n').find(l => l.trim()) || '(empty)';
+  d.innerHTML = `<summary><span class="nname">${esc(v.name)}</span><span class="gist">${esc(first.trim().slice(0, 160))}</span>`
+              + `<span class="ntime">${esc(clock(v.ev.ts))}</span></summary>`;
+  d.addEventListener('toggle', () => {
+    if (!d.open || d.querySelector('.bd')) return;
+    const bd = document.createElement('div'); bd.className = 'bd';
+    bd.innerHTML = md(v.text); d.appendChild(bd);
+  });
+  return d;
+}
+
 let __target = null;   // when set, add() builds into this instead of the feed
 function renderInto(container, ev){ __target = container; try { render(ev, true); } finally { __target = null; } }
 
 function render(ev, quiet){
+  const v = noiseView(ev);
+  __meta = v;
+  try {
+    if (v.cat === 'peer' || v.cat === 'harness'){
+      if (!quiet){ count++; lastAt = Date.now(); }
+      document.getElementById('empty')?.remove();
+      add(noiseCard(v));
+    } else renderEvent(v.ev, quiet);
+  } finally { __meta = null; }
+}
+
+function renderEvent(ev, quiet){
   if (!quiet){ count++; lastAt = Date.now(); }
   document.getElementById('empty')?.remove();
 
@@ -625,19 +837,6 @@ function render(ev, quiet){
       d.appendChild(pre); add(d);
     }
     return;
-  }
-
-  if (ev.type === 'agent_result'){
-    // A subagent finishing, or a system reminder. Injected as a user-role
-    // transcript entry, but emphatically not the human talking.
-    const d = document.createElement('div');
-    d.className = 'agentres ev';
-    d.innerHTML = `<div class="cap">${esc(ev.body?.title || 'agent result')}`
-                + ` <span style="color:var(--faint)">${esc(clock(ev.ts))}</span></div>`;
-    const bd = document.createElement('div');
-    bd.className = 'bd';
-    bd.innerHTML = md(ev.body?.text || '');
-    d.appendChild(bd); add(d); return;
   }
 
   if (ev.type === 'tool_use'){
@@ -750,7 +949,7 @@ function render(ev, quiet){
   }
 
   // text / user_message / anything else with prose
-  const { wrap, node } = header(ev, ev.agent_id ? 'agent' : null);
+  const { wrap, node } = header(ev, ev.agent_id ? 'agent' : ev.via || null);
   const box = document.createElement('div');
   box.className = `ev ${wrap}`;
   const bubble = document.createElement('div');
@@ -853,6 +1052,7 @@ es.addEventListener('resync', () => {
   [...feed.children].forEach(c => { if (c.id !== 'earlier') c.remove(); });
   toolCards.clear();
   earliestSeq = null;
+  nfCount();
 });
 es.onopen = () => { dot.className = 'dot live'; };
 es.onerror = () => { dot.className = 'dot down'; stat.textContent = 'reconnecting…'; };
@@ -954,7 +1154,7 @@ const setInfo = document.getElementById('setinfo');
 function openSettings(on){
   settings.hidden = !on;
   gear.setAttribute('aria-expanded', on ? 'true' : 'false');
-  if (on) refreshSettings();
+  if (on){ refreshSettings(); nfPaint(); }
 }
 gear.addEventListener('click', e => { e.stopPropagation(); openSettings(settings.hidden); });
 // Close on outside click or Escape \u2014 a panel that can only be dismissed by
