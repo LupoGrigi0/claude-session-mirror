@@ -92,7 +92,8 @@ docs must say so.
 address on the network, so an address can't be faked from another machine. The mirror sees it on each connection: Lupo's laptop
 arrives as `lupos-lap`, while anything running on .nexus arrives as .nexus itself. So the mirror can keep a list of allowed devices and
 refuse the rest. Row B0 below. **What it does not do:** tell people or minds apart who share one of those devices. Lodestone runs on
-`lupos-lap`. Only a login does that.
+`lupos-lap`. Only a login does that. Lupo decided on 11-29 against a login per tool, in favour of
+one HACS-wide login later (Zara); this list is meant to hold until then, and he should decide it knowing that.
 
 | # | claim | evidence a reviewer can re-run |
 |---|---|---|
@@ -120,8 +121,11 @@ refuse the rest. Row B0 below. **What it does not do:** tell people or minds apa
 ## Open questions (they change rows)
 
 1. ~~When the rules can't be read, what happens to the live conversation?~~ **Settled (Zara, Axiom):** it keeps showing; see B5.
-2. ~~Private from whom?~~ **Settled by Axiom's three levels.** Still open: how a mind declares the LEVEL. Zara's block has private or not.
-   And whether Lupo agrees that (c) is hidden from him too. *Zara, Lupo?*
+2. ~~Private from whom?~~ **Settled by Axiom's three levels.** How a mind declares one, **proposed by Zara**, waiting for Axiom and Lupo:
+   in the `observatory` block, `"private_paths": ["diary/**", {"path": "health/**", "level": "covered"}]`. A plain string stays the
+   strictest (nobody). `covered` = hidden until a click. `partner` = the human partner only; treated as `covered` until that can really
+   be kept. An unknown level counts as nobody; of two rules on one path the stricter wins; a page Ferry holds as private is nobody's.
+   Still open: does Lupo agree that level (c) is hidden from him too?
 3. ~~A mind with no Observatory?~~ **Settled (Zara):** "can't tell" is right; the mirror never starts services. See O5.
 4. ~~Can Ferry say which messages a tag rule removed?~~ **Settled (Hark): yes.** `tags.json` lists the page key of each removed ring or
    check (`kinds.<kind>.left`, up to 5,000 per kind). A key names the ring itself; its short reply went with it. The list is history, not
@@ -142,3 +146,4 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-27 — Level (a) can't be kept without a login: **Cairn**. Said on the card rather than promised.
 - 2026-12-27 — Where Ferry records what a tag rule removed, and an offer of one shared list: **Hark**.
 - 2026-12-27 — B0, only Lupo's devices: **Cairn**, after Axiom asked how far off a login is. Can ship before everything else on this card. Needs from Lupo: which devices.
+- 2026-12-27 — How a level is declared: **Zara** (proposal).
