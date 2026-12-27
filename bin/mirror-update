@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""mirror-update -- bring YOUR web mirror (and bridge) to the latest code.
+
+    ~/claude-session-mirror/bin/mirror-update            pull, then restart only what needs it
+    ~/claude-session-mirror/bin/mirror-update --dry-run  say what it would do, change nothing
+
+Run it as yourself. It never touches your session, your transcript or your event log.
+
+A page change (web/) needs no restart; server code does. A restart by hand has gone wrong
+before, because a mirror's port and permissions exist ONLY in the running process's
+environment. So this copies that environment exactly, restarts with it, and checks that the
+new process reports the same mode and write permission as the old one.
+
+Not handled, on purpose: a mirror run by a systemd unit (hacs-mirror@...). It is named and
+left alone; ask Bastion.  -- Cairn-2001, 2026-12-27
+"""
+import json, os, subprocess, sys, time, urllib.request
+
+REPO = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+DRY = "--dry-run" in sys.argv
+FORCE = "--force" in sys.argv            # restart even if nothing changed (for testing this script)
+WATCH = {"mirror-server.mjs": "src", "bridge-linux.mjs": "bin/bridge-linux.mjs"}
+
+def git(*a, check=True):
+    r = subprocess.run(["git", "-C", REPO, *a], capture_output=True, text=True)
+    if check and r.returncode: sys.exit(f"STOPPED, nothing restarted: git {' '.join(a)}\n{r.stderr.strip()}")
+    return r.stdout.strip()
+
+def mine():
+    """My running mirrors and bridges started from THIS clone: [(pid, script, argv, env, cwd, unit)]"""
+    out = []
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        d = f"/proc/{pid}/"
+        try:
+            if os.stat(d).st_uid != os.getuid(): continue
+            argv = open(d + "cmdline", "rb").read().split(b"\0")[:-1]
+            if len(argv) < 2 or os.path.basename(argv[0]) != b"node": continue
+            script = os.path.basename(argv[1].decode())
+            cwd = os.readlink(d + "cwd")
+            if script not in WATCH or not os.path.realpath(os.path.join(cwd, argv[1].decode())).startswith(REPO + "/"): continue
+            env = dict(kv.split(b"=", 1) for kv in open(d + "environ", "rb").read().split(b"\0") if b"=" in kv)
+            unit = next((p for p in open(d + "cgroup").read().split("/") if p.startswith("hacs-") and p.strip().endswith(".service")), "").strip()
+            out.append(dict(pid=int(pid), script=script, argv=argv, env=env, cwd=cwd, unit=unit))
+        except (OSError, ValueError): continue
+    return out
+
+def url(p):
+    e = lambda k, dflt="": p["env"].get(k.encode(), dflt.encode()).decode()
+    if p["script"] == "bridge-linux.mjs": return f"http://127.0.0.1:{e('BRIDGE_PORT')}/health"
+    base = "/" + e("MIRROR_BASE_PATH").strip("/")
+    return f"http://{e('MIRROR_BIND', '127.0.0.1')}:{e('MIRROR_PORT')}{base.rstrip('/')}/health"
+
+def health(p):
+    try: d = json.loads(urllib.request.urlopen(url(p), timeout=4).read())
+    except Exception: return None
+    if p["script"] == "bridge-linux.mjs": return {"target": d.get("target")}
+    w = d.get("write_path") or {}
+    return {"mode": d.get("mode"), "can_send": w.get("send"), "commit": (d.get("version") or {}).get("commit"),
+            "stale": (d.get("version") or {}).get("restart_required")}
+
+same = lambda a, b: a and b and all(a.get(k) == b.get(k) for k in ("mode", "can_send", "target"))
+
+procs = mine()
+if git("status", "--porcelain", "--untracked-files=no"):
+    sys.exit("STOPPED: your clone has local changes to tracked files. Commit or set them aside first; nothing was touched.")
+branch = git("rev-parse", "--abbrev-ref", "HEAD")
+if branch != "master": sys.exit(f"STOPPED: your clone is on '{branch}', not master. Nothing was touched.")
+git("fetch", "-q", "origin", "master")
+old, new = git("rev-parse", "HEAD"), git("rev-parse", "FETCH_HEAD")
+if old != new and not DRY: git("merge", "-q", "--ff-only", new)
+print(f"code: {old[:7]} -> {new[:7]}" + ("  (dry run: not pulled)" if DRY and old != new else "" if old != new else "  (already latest)"))
+if not procs: print("no mirror or bridge of yours is running from this clone.")
+
+failed = False
+for p in procs:
+    label = f"{p['script']} (pid {p['pid']})"
+    before = health(p)
+    if p["unit"]: print(f"{label}: run by {p['unit']} -- left alone, ask Bastion"); continue
+    if before is None: print(f"{label}: does not answer {url(p)} -- left alone"); failed = True; continue
+    # What is it RUNNING? The mirror says; the bridge cannot, so compare its start with the file's last change.
+    if p["script"] == "mirror-server.mjs" and before.get("commit"):
+        changed = subprocess.run(["git", "-C", REPO, "diff", "--quiet", before["commit"], new, "--", WATCH[p["script"]]]).returncode != 0
+    else:
+        t = git("log", "-1", "--format=%ct", new, "--", WATCH[p["script"]])
+        started = time.time() - float(subprocess.run(["ps", "-o", "etimes=", "-p", str(p["pid"])], capture_output=True, text=True).stdout or 0)
+        changed = started < float(t or 0)
+    if not changed and not FORCE: print(f"{label}: already running the latest code"); continue
+    if DRY: print(f"{label}: would restart, keeping {before}"); continue
+    os.kill(p["pid"], 15)
+    for _ in range(40):
+        if not os.path.exists(f"/proc/{p['pid']}") or open(f"/proc/{p['pid']}/stat").read().rsplit(")", 1)[1].split()[0] == "Z": break
+        time.sleep(0.25)
+    log = open(os.path.join(os.path.expanduser("~"), "mirror-update.log"), "ab")
+    subprocess.Popen(p["argv"], env=p["env"], cwd=p["cwd"], stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+    after = None
+    for _ in range(40):
+        time.sleep(0.5); after = health(p)
+        if after: break
+    if same(before, after): print(f"{label}: restarted OK, same settings {after}")
+    else: failed = True; print(f"{label}: PROBLEM after restart. before={before} after={after}. See ~/mirror-update.log and tell Cairn.")
+print("Ask Lupo to reload the page." if not failed else "NOT ALL GOOD -- see above.")
+sys.exit(1 if failed else 0)
