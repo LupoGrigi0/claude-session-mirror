@@ -34,4 +34,7 @@ The Observatory must watch the SAME session as the mirror. The mirror checks tha
 
 Older mirrors did not record messages that arrived while the mind was working. The page now puts those back from the session file.
 
+**If you mark pages private in Ferry, wait for the Observatory's PR #43** (Zara, 2026-12-27): the version before it can still show the
+one-line note of a page Ferry holds as private, and the list of notes here comes from it.
+
 This is not a privacy feature: everything on the page is still readable by whoever can open it.
