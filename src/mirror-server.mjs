@@ -169,7 +169,17 @@ if (idRefusal) {
   process.exit(1);
 }
 
-fs.mkdirSync(cfg.dataDir, { recursive: true });
+// OWNER ONLY. This directory holds a second copy of the whole session. Claude Code
+// keeps its transcript 0600; this copy was being written 0664 inside a 0775
+// directory, so all ~70 logins on the box could read every mind's mirror log
+// (found 2026-12-27, from Axiom's privacy question). The umask covers what is
+// written from here on; the chmod closes directories that already exist, and a
+// 0700 directory also shuts the files in it that are still 0664. On Windows both
+// are no-ops: the profile folder's ACL does this job there.
+process.umask(0o077);
+fs.mkdirSync(cfg.dataDir, { recursive: true, mode: 0o700 });
+try { fs.chmodSync(cfg.dataDir, 0o700); }
+catch (err) { console.error(`[mirror] WARNING: could not make ${cfg.dataDir} owner-only (${err.code}); other users may be able to read this mirror's log`); }
 
 // --- mode stickiness ---------------------------------------------------------
 // The failure worth preventing: MIRROR_MODE unset on some later restart, and a
