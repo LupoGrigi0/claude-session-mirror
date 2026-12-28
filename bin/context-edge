@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+// Why does the context view begin where it does? Prints STRUCTURE only: line
+// numbers, speakers, lengths, yes/no. No words from the session. Run as yourself:
+//   ~/claude-session-mirror/bin/context-edge <session.jsonl> http://127.0.0.1:<observatory port>
+import { LineMap, edgeLine } from '../src/context.mjs';
+const [file, base] = process.argv.slice(2);
+if (!base) { console.error('usage: context-edge <session.jsonl> http://127.0.0.1:<observatory port>'); process.exit(2); }
+const get = async p => (await fetch(`${base}/api/v1/${p}`)).json();
+const w = await get('window'), a = await get('archive'), map = new LineMap(); await map.update(file);
+const E = a.entries, last = E.map(e => !!e.seq).lastIndexOf(true), after = map.talk.filter(n => n > w.start_after_seq);
+console.log(`observatory ${w.server_version} · cut ${w.start_after_seq} · notes ${E.length} · last note with a line: #${last} -> ${E[last]?.seq}`);
+const squash = s => String(s ?? '').split(/\s+/).join(' ').trim();
+const same = (x, y) => { let i = 0; while (i < x.length && x[i] === y[i]) i++; return i; };
+E.slice(Math.max(0, last - 2)).forEach(e => console.log(`  note ${e.file}#L${e.line} ${e.role} seq=${e.seq ?? '-'} ${e.gist == null ? 'no words' + (e.gist_withheld ? ' (withheld)' : '') : 'words:' + squash(e.gist).length}`));
+E.slice(last + 1).filter(e => e.role === 'user' || e.role === 'assistant').forEach((e, k) => { const m = map.words.get(after[k]), g = squash(e.gist);
+  console.log(`  -> next message: line ${after[k]} ${m?.role} ${m?.text.length} chars; first ${same(m?.text || '', g)} of ${g.length} characters agree; next differs: ${JSON.stringify([m?.text.codePointAt(same(m.text, g)), g.codePointAt(same(m.text, g))])}`); });
+console.log('result', edgeLine(w.start_after_seq, E, map));

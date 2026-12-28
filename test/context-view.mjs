@@ -99,7 +99,15 @@ fs.appendFileSync(f2, '}\n{"uuid":"a"}\n'); await m.update(f2);
 ok('it continues where it stopped; the last place of a repeated id wins', m.line.get('c') === 5 && m.line.get('a') === 6);
 fs.writeFileSync(f2, '{"uuid":"z"}\n'); await m.update(f2); ok('a replaced file is read afresh', m.line.get('z') === 1 && !m.line.has('a'));
 ok('one record at the wrong time is enough to refuse', !sameTranscript([{ seq: 4, ts: sec(4) }, { seq: 5, ts: sec(5) + 60 }], v.map));
-ok('the edge stays put when Ferry\'s note does not match', edgeLine(8, [...entries.slice(0, 6), E(7, 'assistant', 'something else')], v.map) === 8);
+const edge = (es, at = 8) => JSON.stringify(edgeLine(at, es, v.map));
+ok('edge: a matching note moves it', edge(entries) === '{"edge":9,"unsure":9}', edge(entries));
+ok('edge: a private note, no words, is matched by order and speaker', edge([...entries.slice(0, 6), E(7, 'assistant', null)]) === '{"edge":9,"unsure":9}');
+ok('edge: words that do not match leave the message in doubt', edge([...entries.slice(0, 6), E(7, 'assistant', 'something else')]) === '{"edge":8,"unsure":9}');
+ok('edge: so does another speaker', edge([...entries.slice(0, 6), E(7, 'user', 'It is done')]) === '{"edge":8,"unsure":9}');
+ok('edge: notes after a tool record that is not at the cut are in doubt too', edge([...entries.slice(0, 4), E(7, 'assistant', 'It is done')]) === '{"edge":8,"unsure":9}');
+ok('edge: notes from before a compaction cast no doubt on what follows it', edge([E(1, 'user', 'x', 2), E(2, 'assistant', 'y')], 3) === '{"edge":3,"unsure":3}');
+ok('edge: no notes after the last tool record, nothing in doubt', edge(entries.slice(0, 5)) === '{"edge":8,"unsure":8}');
+{ const cc = { ...c, start_line: 8, unsure_line: 9 }; ok('a message in doubt is "can\'t tell", never "in"', ctxState({ type: 'text', source_uuid: 'x' }, 9, cc) === 'unknown' && ctxState({ type: 'text', source_uuid: 'x' }, 10, cc) === 'in'); }
 
 srv.close(); fs.rmSync(dir, { recursive: true });
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

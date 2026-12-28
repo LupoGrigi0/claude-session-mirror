@@ -89,20 +89,34 @@ export function sameTranscript(layers, map) {
   return seen >= 1 && ok === seen;
 }
 
-/** The last line that is out: the Observatory's, moved past plain-text messages Ferry archived after it. */
+/**
+ * Where the window really begins: { edge, unsure }. The Observatory's cut, moved past
+ * plain-text messages Ferry archived after it. Lines in (edge, unsure] are ones the
+ * archive also seems to hold but whose words did not match: nobody can vouch for
+ * them, so they must not be drawn as "in context" (Hark, 2026-12-28: the page said
+ * "has it" about a reply that was out).
+ *
+ * The archive keeps the session's order, so its last notes belong to the next
+ * messages one by one. A note without words (private) is matched by that alone.
+ */
 export function edgeLine(start, entries, map) {
   const last = entries.map(e => !!e.seq).lastIndexOf(true);
-  if (last < 0 || entries[last].seq !== start) return start;   // the cut is not this archive's end: leave it alone
-  let edge = start;
+  const none = { edge: start, unsure: start };
+  if (last < 0) return none;
+  // Notes from before the last compaction say nothing about what came after it.
+  if (entries[last].seq <= Math.max(0, ...map.compactions.filter(c => c.line <= start).map(c => c.line))) return none;
+  const tail = entries.slice(last + 1).filter(e => e.role === 'user' || e.role === 'assistant');   // reminders are not messages here
   const after = map.talk.filter(n => n > start);
-  let k = 0;
-  for (const e of entries.slice(last + 1)) {
-    if (e.role !== 'user' && e.role !== 'assistant') continue; // reminders are not messages here
-    const w = map.words.get(after[k]);
-    if (!w || !e.gist || w.role !== e.role || !w.text.startsWith(squash(e.gist))) break;
-    edge = after[k++];
+  // The last tool record we can place is not where the cut is: these notes may belong elsewhere. Say so.
+  if (entries[last].seq !== start) return { edge: start, unsure: after[tail.length - 1] ?? start };
+  let edge = start;
+  for (let k = 0; k < tail.length; k++) {
+    const w = map.words.get(after[k]), g = tail[k].gist;
+    if (!w) break;
+    if (w.role !== tail[k].role || (g != null && !w.text.startsWith(squash(g)))) return { edge, unsure: after[tail.length - 1] ?? after[after.length - 1] };
+    edge = after[k];
   }
-  return edge;
+  return { edge, unsure: edge };
 }
 
 /** Where in Ferry's archive one message is: exact, a short range, or null. */
@@ -181,7 +195,7 @@ export class ContextView {
       return { state: 'other-session', why: 'the Observatory is looking at a different session than this mirror' };
 
     this.entries = Array.isArray(a.entries) ? a.entries : [];
-    const start = edgeLine(w.start_after_seq, this.entries, this.map);
+    const { edge: start, unsure } = edgeLine(w.start_after_seq, this.entries, this.map);
     const compacted = this.map.compactions.filter(c => c.line <= w.start_after_seq);
     let pinned = [], rules = false;
     try {
@@ -194,10 +208,10 @@ export class ContextView {
     try { curations = ((await this.#get(base, 'series')).curations || []).map(c => ({ t: c.t, turns: c.turns ?? null })); } catch { /* dates only */ }
 
     return {
-      state: 'ok', as_of: w.generated_at, start_line: start,
+      state: 'ok', as_of: w.generated_at, start_line: start, unsure_line: unsure,
       compaction_line: compacted.length ? compacted[compacted.length - 1].line : 0,
       compactions: this.map.compactions, curations, pinned, rules_active: rules,
-      messages: { all: this.map.talk.length, in_context: this.map.talk.filter(n => n > start).length },
+      messages: { all: this.map.talk.length, in_context: this.map.talk.filter(n => n > unsure).length },
       notes: this.entries.length,
     };
   }

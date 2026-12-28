@@ -876,6 +876,7 @@ function ctxState(ev, line, c){
   if (ev.agent_id || ev.is_sidechain) return 'never';
   if (!c || c.state !== 'ok' || line == null) return 'unknown';
   if (line > c.start_line){
+    if (line <= c.unsure_line) return 'unknown';       // Ferry's archive seems to hold it too
     // Ferry's tag rules can take a doorbell ring off the wire without moving the
     // cut. Until it tells us WHICH, a ring is not something we can vouch for.
     if (c.rules_active && /^\[doorbell\]/.test(ctxRingText(ev))) return 'unknown';
