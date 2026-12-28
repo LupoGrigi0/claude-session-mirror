@@ -136,7 +136,7 @@ he answered with the order above. Take it up only if he asks for it.
 | A4 | the cut comes from the Observatory. The page moves it past plain text that Ferry archived after the last tool call (1 message on my session); told Zara |
 | A5 | partly: re-asks every 30 s and shows its age. **Not built: "being moved out"** (the page can't know WHICH messages a running curation will take) |
 | A6 | built; 256 of 256 on my live session |
-| A7 | built. Hark compared one by one (12-28): 18 of their 19 curations drawn, none too many; the missing one (12-24 23:01:57) has a main request of the same size in the same second. To be re-checked after Zara's fix |
+| A7 | built. Hark compared one by one (12-28): exactly their 18 curations drawn, none missing, none too many. Ten others on their file were planned and never landed; the page leaves them out |
 | A8 | built; exact place for 128 of 371 moved-out messages, a short range for 43, none for 200 whose notes Ferry has folded together (the request then asks the mind to search). **Not yet tried on a mind** |
 | A9 | by design (reads files, one local HTTP service); the hour-long comparison not run |
 | A10 | **open.** Medians 12-17% slower, but single runs vary by a factor of two. Needs a quieter measurement, and Forge's big log |
