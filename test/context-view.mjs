@@ -117,6 +117,10 @@ ok('edge: a private note, no words, is matched by order and speaker', edge([...e
   ok('…and a helper\'s curation draws no line', r.curations.map(x => x.turns).join() === '1,7', r.curations); }
 { const f3 = path.join(dir, 'c.jsonl'); fs.writeFileSync(f3, [...rows, { ...rows[6], uuid: 'u13' }, a(14, text('after another tool call'))].map(r => JSON.stringify(r)).join('\n') + '\n');
   const m3 = new LineMap(); await m3.update(f3); ok('doubt ends at the next tool call', JSON.stringify(edgeLine(8, [E(1, 'user', '[tool_result] theirs')], m3)) === '{"edge":8,"unsure":12}', edgeLine(8, [E(1, 'user', '[tool_result] theirs')], m3)); }
+{ answers = { ...good, window: { ...good.window, start_after_seq: 9, cut_from: 'own-chain' }, series: { curations: [{ t: sec(12), turns: 7, owner: 'own', status: 'landed' }, { t: sec(12), turns: 8, owner: 'own', status: 'never_landed' }, { t: sec(12), turns: 9, owner: 'helper', status: 'landed' }] } };
+  const r = await view().now(); answers = good;
+  ok('an exact cut (0.8.1) is taken as it is, with no doubt after it', r.start_line === 9 && r.unsure_line === 9 && r.messages.in_context === 3, r);
+  ok('…and its own word on whose curation landed', r.curations.map(x => x.turns).join() === '7', r.curations); }
 ok('edge: words that do not match leave the message in doubt', edge([...entries.slice(0, 6), E(7, 'assistant', 'something else')]) === '{"edge":8,"unsure":9}');
 ok('edge: so does another speaker', edge([...entries.slice(0, 6), E(7, 'user', 'It is done')]) === '{"edge":8,"unsure":9}');
 ok('edge: notes after a tool record that is not at the cut are in doubt too', edge([...entries.slice(0, 4), E(7, 'assistant', 'It is done')]) === '{"edge":8,"unsure":9}');

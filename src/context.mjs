@@ -110,6 +110,7 @@ export function ownNotes(entries) {
  * before Ferry labelled its requests can't be told apart, and are kept.
  */
 export function ownCuration(c) {
+  if (c.owner) return c.owner === 'own' && c.status === 'landed';       // 0.8.1 and later say so themselves
   if (!/^stream column/.test(c.curated_request_basis || '')) return !('curated_request' in c) || !!c.curated_request;
   return !!c.curated_request && c.last_main_before_curated?.ctx === c.trigger_ctx;
 }
@@ -230,9 +231,12 @@ export class ContextView {
     if (!sameTranscript(w.layers, this.map))
       return { state: 'other-session', why: 'the Observatory is looking at a different session than this mirror' };
 
-    const all = Array.isArray(a.entries) ? a.entries : [], own = ownNotes(all);
+    // From 0.8.1 the Observatory knows whose curation is whose and gives the exact cut
+    // ("own-chain"). Then there is nothing for us to work out, and nothing to doubt.
+    const exact = w.cut_from === 'own-chain';
+    const all = Array.isArray(a.entries) ? a.entries : [], own = exact || ownNotes(all);
     this.entries = own ? all : [];               // never a helper's words under the mind's name
-    const { edge: start, unsure } = edgeLine(w.start_after_seq, all, this.map);
+    const { edge: start, unsure } = exact ? { edge: w.start_after_seq, unsure: w.start_after_seq } : edgeLine(w.start_after_seq, all, this.map);
     const compacted = this.map.compactions.filter(c => c.line <= w.start_after_seq);
     let pinned = [], rules = false;
     try {
