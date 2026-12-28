@@ -1049,10 +1049,12 @@ function ctxNotesCard(){
           b.onclick = () => ctxCompose(`Please bring this back into your context from Ferry\u2019s archive: \u201c${n.gist}\u2026\u201d\n${n.fetch}`); r.appendChild(b); }
         return r;
       }));
-      if (!notes) list.textContent = 'Could not read the notes just now.';
+      if (!notes) list.textContent = ctx.notes === null ? 'The Observatory is showing the notes of a helper, not of this conversation. Zara knows; it needs a newer Observatory.' : 'Could not read the notes just now.';
     });
   }
-  d.querySelector('summary').textContent = `${ctx.messages.all - ctx.messages.in_context} older messages are out. ${ctx.name || 'The mind'} keeps ${ctx.notes} one-line notes about them; open to read.`;
+  const who = ctx.name || 'The mind', out = `${ctx.messages.all - ctx.messages.in_context} older messages are out. `;
+  d.querySelector('summary').textContent = ctx.notes === null ? `${out}${who} keeps one-line notes about them, but they can\u2019t be shown yet.`
+    : `${out}${who} keeps ${ctx.notes} one-line notes about them; open to read.`;
   const at = feed.querySelector(':scope > .ctxline.cut') || feed.querySelector(':scope > [data-ctx=in]');
   if (at && at.nextSibling !== d) feed.insertBefore(d, at.classList.contains('cut') ? at.nextSibling : at);
 }

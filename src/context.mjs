@@ -35,6 +35,7 @@ export class LineMap {
     this.words = new Map();       // line -> { role, text } for messages with text
     this.talk = [];               // lines holding a message the page shows
     this.compactions = [];        // { line, ts }
+    this.tools = [];              // lines holding a tool call or its result
     this.midTurn = [];            // { line, events } for messages that arrived while the mind was working
   }
   async update(path) {
@@ -68,6 +69,8 @@ export class LineMap {
     if (!e) return;
     if (e.uuid) this.line.set(e.uuid, n);
     if (e.type === 'system' && e.subtype === 'compact_boundary') this.compactions.push({ line: n, ts: e.timestamp || null });
+    const c = e.message?.content;
+    if (Array.isArray(c) && c.some(b => b?.type === 'tool_use' || b?.type === 'tool_result')) this.tools.push(n);
     let evs = [];
     try { evs = normalizeEntry(e, this.who); } catch { /* the page shows nothing for it either */ }
     if (evs.length && midTurnEntry(e)) this.midTurn.push({ line: n, events: evs });
@@ -90,6 +93,28 @@ export function sameTranscript(layers, map) {
 }
 
 /**
+ * Are these Ferry's notes about THIS conversation? The Observatory (up to 0.8.0)
+ * serves the newest curation, and with helpers at work the newest is usually a
+ * helper's (Hark, 2026-12-28: 304 notes on their page, none of them theirs). Ferry
+ * copies tool ids, so the last note about a tool must have a line in our session.
+ * The LAST one: a helper forked from this conversation shares its beginning.
+ */
+export function ownNotes(entries) {
+  const tools = entries.filter(e => e.seq || /^\[tool_(use|result)/.test(e.gist || ''));
+  return tools.length > 0 && !!tools[tools.length - 1].seq;
+}
+
+/**
+ * Was this curation the mind's own, and has it reached the mind? A helper's starts at
+ * the helper's size, not at that of the mind's last request before it. Curations from
+ * before Ferry labelled its requests can't be told apart, and are kept.
+ */
+export function ownCuration(c) {
+  if (!/^stream column/.test(c.curated_request_basis || '')) return !('curated_request' in c) || !!c.curated_request;
+  return !!c.curated_request && c.last_main_before_curated?.ctx === c.trigger_ctx;
+}
+
+/**
  * Where the window really begins: { edge, unsure }. The Observatory's cut, moved past
  * plain-text messages Ferry archived after it. Lines in (edge, unsure] are ones the
  * archive also seems to hold but whose words did not match: nobody can vouch for
@@ -98,8 +123,19 @@ export function sameTranscript(layers, map) {
  *
  * The archive keeps the session's order, so its last notes belong to the next
  * messages one by one. A note without words (private) is matched by that alone.
+ *
+ * Doubt has an end: the cut is the newest tool record in the archive, so the next
+ * tool record is NOT in it, and neither is anything after that one. Without notes of
+ * our own to go by, everything up to there is in doubt.
  */
 export function edgeLine(start, entries, map) {
+  const next = map.tools.find(n => n > start) ?? Infinity;
+  const until = map.talk.filter(n => n > start && n < next).pop() ?? start;
+  if (entries.length && !ownNotes(entries)) return { edge: start, unsure: until };
+  const r = matchEdge(start, entries, map);
+  return { edge: r.edge, unsure: Math.max(r.edge, Math.min(r.unsure, until)) };
+}
+function matchEdge(start, entries, map) {
   const last = entries.map(e => !!e.seq).lastIndexOf(true);
   const none = { edge: start, unsure: start };
   if (last < 0) return none;
@@ -194,8 +230,9 @@ export class ContextView {
     if (!sameTranscript(w.layers, this.map))
       return { state: 'other-session', why: 'the Observatory is looking at a different session than this mirror' };
 
-    this.entries = Array.isArray(a.entries) ? a.entries : [];
-    const { edge: start, unsure } = edgeLine(w.start_after_seq, this.entries, this.map);
+    const all = Array.isArray(a.entries) ? a.entries : [], own = ownNotes(all);
+    this.entries = own ? all : [];               // never a helper's words under the mind's name
+    const { edge: start, unsure } = edgeLine(w.start_after_seq, all, this.map);
     const compacted = this.map.compactions.filter(c => c.line <= w.start_after_seq);
     let pinned = [], rules = false;
     try {
@@ -205,14 +242,15 @@ export class ContextView {
       pinned = [...(v.pins || [])].filter(p => p.private === false && p.seq && p.state === 'riding').map(p => p.seq);
     } catch { /* an Observatory without /tags: no pins to show */ }
     let curations = [];
-    try { curations = ((await this.#get(base, 'series')).curations || []).map(c => ({ t: c.t, turns: c.turns ?? null })); } catch { /* dates only */ }
+    try { curations = ((await this.#get(base, 'series')).curations || [])
+      .filter(ownCuration).map(c => ({ t: c.t, turns: c.turns ?? null })); } catch { /* dates only */ }
 
     return {
       state: 'ok', as_of: w.generated_at, start_line: start, unsure_line: unsure,
       compaction_line: compacted.length ? compacted[compacted.length - 1].line : 0,
       compactions: this.map.compactions, curations, pinned, rules_active: rules,
       messages: { all: this.map.talk.length, in_context: this.map.talk.filter(n => n > unsure).length },
-      notes: this.entries.length,
+      notes: own || !all.length ? this.entries.length : null,     // null: there are notes, but not this mind's
     };
   }
 
@@ -243,7 +281,7 @@ export class ContextView {
   /** Ferry's one-line notes, as the mind has them. Private ones carry a size and nothing else. */
   async notes() {
     const now = await this.now();
-    if (now.state !== 'ok') return null;
+    if (now.state !== 'ok' || now.notes === null) return null;
     return this.entries.map(e => e.private || e.gist == null
       ? { private: true, tokens: e.tokens_estimate ?? null }
       : { role: e.role, gist: e.gist, fetch: e.fetch });

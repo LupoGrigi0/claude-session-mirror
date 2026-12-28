@@ -2,7 +2,7 @@
 // The server half against a stub Observatory, and the page's pure rules. The
 // thing under test everywhere: not knowing is never drawn as "has it".
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import http from 'node:http';
-import { ContextView, LineMap, edgeLine, findPointer, sameTranscript } from '../src/context.mjs';
+import { ContextView, LineMap, edgeLine, ownNotes, findPointer, sameTranscript } from '../src/context.mjs';
 const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
 const { ctxState, ctxLines } = new Function(html.split('/* CTX-PURE-BEGIN */')[1].split('/* CTX-PURE-END */')[0] + '; return { ctxState, ctxLines };')();
 let pass = 0, fail = 0;
@@ -46,7 +46,7 @@ ok('no pointer for what is still in context', await v.pointer('u10') === null);
 const twins = entries.map(e => e.line <= 3 ? { ...e, gist: 'the same words', role: 'user', seq: e.line === 1 ? 4 : e.line === 3 ? 6 : null } : e);
 v.map.words.set(5, { role: 'user', text: 'the same words' });
 ok('pointer: two candidates is a range, not a guess', findPointer(5, twins, v.map)?.exact === false && findPointer(5, twins, v.map).pointer === `${F}#L1-L3`);
-ok('notes: a private one carries no words', JSON.stringify((view(), await (async () => { answers = { ...good, archive: { schema: S, entries: [E(1, 'user', null)] } }; const n = await view().notes(); answers = good; return n; })())) === '[{"private":true,"tokens":9}]');
+ok('notes: a private one carries no words', JSON.stringify((view(), await (async () => { answers = { ...good, archive: { schema: S, entries: [E(1, 'user', null), E(4, 'assistant', '[tool_use: Bash]', 7)] } }; const n = await view().notes(); answers = good; return n; })())) === JSON.stringify([{ private: true, tokens: 9 }, { role: 'assistant', gist: '[tool_use: Bash]', fetch: E(4).fetch }]));
 ok('mid-turn messages come from the session file, by the right speaker', (await v.midTurn())[0].events[0].from.id === 'Lupo');
 
 // --- every way of not knowing: a named state, and never "in"
@@ -102,6 +102,21 @@ ok('one record at the wrong time is enough to refuse', !sameTranscript([{ seq: 4
 const edge = (es, at = 8) => JSON.stringify(edgeLine(at, es, v.map));
 ok('edge: a matching note moves it', edge(entries) === '{"edge":9,"unsure":9}', edge(entries));
 ok('edge: a private note, no words, is matched by order and speaker', edge([...entries.slice(0, 6), E(7, 'assistant', null)]) === '{"edge":9,"unsure":9}');
+// --- a helper's notes (Hark's case): not ours, never shown, and doubt up to the next tool call
+{ const theirs = [E(1, 'user', 'do this for me'), E(2, 'assistant', '[tool_use: Read]'), E(3, 'user', '[tool_result] theirs')];
+  ok('a helper\'s notes are recognised', !ownNotes(theirs) && ownNotes(entries));
+  ok('so are those of a helper forked from this conversation', !ownNotes([...entries, ...theirs]));
+  answers = { ...good, archive: { schema: S, entries: theirs }, series: { curations: [
+    { t: sec(2), turns: 1, trigger_ctx: 9, curated_request: { ctx: 3 }, curated_request_basis: 'no stream label: note + side-call rule', last_main_before_curated: { ctx: 1 } },
+    { t: sec(12), turns: 7, trigger_ctx: 5, curated_request: { ctx: 3 }, curated_request_basis: 'stream column: main', last_main_before_curated: { ctx: 5 }, latest_main: { ctx: 4 } },
+    { t: sec(12), turns: 9, trigger_ctx: 6, curated_request: { ctx: 3 }, curated_request_basis: 'stream column: main', last_main_before_curated: { ctx: 5 } },
+    { t: sec(12), turns: 8, trigger_ctx: 5, curated_request: null, curated_request_basis: 'stream column: main', last_main_before_curated: null }] } };
+  const h = view(), r = await h.now(), n = await h.notes(), p = await h.pointer('u5'); answers = good;
+  ok('…and never shown or offered as the mind\'s', r.state === 'ok' && r.notes === null && n === null && p === null, [r, n, p]);
+  ok('…the messages at the cut are in doubt, not "in"', r.start_line === 8 && r.unsure_line === 12 && r.messages.in_context === 0, r);
+  ok('…and a helper\'s curation draws no line', r.curations.map(x => x.turns).join() === '1,7', r.curations); }
+{ const f3 = path.join(dir, 'c.jsonl'); fs.writeFileSync(f3, [...rows, { ...rows[6], uuid: 'u13' }, a(14, text('after another tool call'))].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const m3 = new LineMap(); await m3.update(f3); ok('doubt ends at the next tool call', JSON.stringify(edgeLine(8, [E(1, 'user', '[tool_result] theirs')], m3)) === '{"edge":8,"unsure":12}', edgeLine(8, [E(1, 'user', '[tool_result] theirs')], m3)); }
 ok('edge: words that do not match leave the message in doubt', edge([...entries.slice(0, 6), E(7, 'assistant', 'something else')]) === '{"edge":8,"unsure":9}');
 ok('edge: so does another speaker', edge([...entries.slice(0, 6), E(7, 'user', 'It is done')]) === '{"edge":8,"unsure":9}');
 ok('edge: notes after a tool record that is not at the cut are in doubt too', edge([...entries.slice(0, 4), E(7, 'assistant', 'It is done')]) === '{"edge":8,"unsure":9}');
