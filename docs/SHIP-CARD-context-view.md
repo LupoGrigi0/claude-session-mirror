@@ -132,7 +132,7 @@ he answered with the order above. Take it up only if he asks for it.
 |---|---|
 | A1 | built; **waiting for Forge's captured-body run.** One check from the inside: the page says my context begins with Hark's ring of 12-13 03:24, and that is what I have right after Ferry's notes |
 | A2, A3, A12 | built; `test/context-view.mjs`: every way of not knowing has a name, and none draws "in context" |
-| A1 (2nd look from the inside) | **Hark, 12-28: one message drawn as "in context" that was out** (the text ending a turn at the cut). Cause not known yet. Since then, a message the archive also seems to hold is "can't tell" when its words don't match |
+| A1, from the inside | Cairn: right, twice, the second time minutes after a real curation (12-28 00:15; begins at the message after line 29250). **Hark: one message wrongly "in context".** Cause: the Observatory served a HELPER's notes. Since `3d8f7be` the page recognises that and says "can't tell" at the cut; Zara is fixing the source, exact cut included |
 | A4 | the cut comes from the Observatory. The page moves it past plain text that Ferry archived after the last tool call (1 message on my session); told Zara |
 | A5 | partly: re-asks every 30 s and shows its age. **Not built: "being moved out"** (the page can't know WHICH messages a running curation will take) |
 | A6 | built; 256 of 256 on my live session |
@@ -177,3 +177,4 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-27 — Mid-turn messages that older mirrors never recorded are put back from the session file: **Cairn**. Without them A6 was false (13 missing).
 - 2026-12-28 — A long session's first reading says "reading" and asks again, instead of "can't tell": **Hark**, who met it on a 50 MB session.
 - 2026-12-28 — Doubt at the edge is "can't tell", never "has it"; `bin/context-edge` shows why an edge is where it is, structure only: **Hark**'s finding.
+- 2026-12-28 — Notes and curations of a mind's helpers are never shown as the mind's own: **Hark** (found the cause), **Zara** (fixing it at the source).
