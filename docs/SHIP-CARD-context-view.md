@@ -132,11 +132,11 @@ he answered with the order above. Take it up only if he asks for it.
 |---|---|
 | A1 | built; **waiting for Forge's captured-body run.** One check from the inside: the page says my context begins with Hark's ring of 12-13 03:24, and that is what I have right after Ferry's notes |
 | A2, A3, A12 | built; `test/context-view.mjs`: every way of not knowing has a name, and none draws "in context" |
-| A1, from the inside | Cairn: right, twice, the second time minutes after a real curation (12-28 00:15; begins at the message after line 29250). **Hark: one message wrongly "in context".** Cause: the Observatory served a HELPER's notes. Since `3d8f7be` the page recognises that and says "can't tell" at the cut; Zara is fixing the source, exact cut included |
+| A1, from the inside | Cairn: right, twice, the second time minutes after a real curation (12-28 00:15; begins at the message after line 29250). **Hark: one message wrongly "in context".** Cause: the Observatory served a HELPER's notes. Since `3d8f7be` the page recognises that and says "can't tell" at the cut (Hark: "exactly what I'd sign"); Zara is fixing the source, exact cut included |
 | A4 | the cut comes from the Observatory. The page moves it past plain text that Ferry archived after the last tool call (1 message on my session); told Zara |
 | A5 | partly: re-asks every 30 s and shows its age. **Not built: "being moved out"** (the page can't know WHICH messages a running curation will take) |
 | A6 | built; 256 of 256 on my live session |
-| A7 | built: curations and compactions as dated lines |
+| A7 | built. Hark compared one by one (12-28): 18 of their 19 curations drawn, none too many; the missing one (12-24 23:01:57) has a main request of the same size in the same second. To be re-checked after Zara's fix |
 | A8 | built; exact place for 128 of 371 moved-out messages, a short range for 43, none for 200 whose notes Ferry has folded together (the request then asks the mind to search). **Not yet tried on a mind** |
 | A9 | by design (reads files, one local HTTP service); the hour-long comparison not run |
 | A10 | **open.** Medians 12-17% slower, but single runs vary by a factor of two. Needs a quieter measurement, and Forge's big log |
