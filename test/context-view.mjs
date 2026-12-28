@@ -67,6 +67,17 @@ await not('it shows no records to compare', 'other-session', {}, () => { answers
 await not('our session file is gone', 'error', { transcript: () => path.join(dir, 'gone.jsonl') });
 ok('no answer yet: unknown', ctxState({ type: 'text', source_uuid: 'x' }, 5, null) === 'unknown');
 
+// --- a slow Observatory: "reading", then the answer, without being asked twice
+{ let gate, asked = 0; const slowFetch = async (...x) => { asked++; await new Promise(r => { gate = r; }); return fetch(...x); };
+  const s = view({ waitMs: 30, maxAgeMs: 0, fetchImpl: slowFetch });
+  const one = await s.now(), two = await s.now();
+  ok('slow: says it is reading, draws nothing as "in"', one.state === 'reading' && one.why && ctxState({ type: 'text', source_uuid: 'u10' }, 10, one) === 'unknown', one);
+  ok('slow: a second viewer does not start a second reading', two.state === 'reading' && asked === 1, asked);
+  s.fetchImpl = fetch; gate(); await s.asking;
+  s.maxAgeMs = 60000; ok('slow: the reading goes on and its answer is kept', (await s.now()).state === 'ok');
+  s.maxAgeMs = 0; s.fetchImpl = slowFetch; ok('slow later: the last good answer, with its own time', (await s.now()).start_line === 9);
+  s.last.asked -= 121000; ok('…but not an old one', (await s.now()).state === 'reading'); s.fetchImpl = fetch; gate(); await s.asking; }
+
 // --- the page's rules
 ok('a helper\'s own words were never the mind\'s', ctxState({ type: 'text', source_uuid: 'x', agent_id: 'a' }, null, c) === 'never');
 ok('thinking, files and dividers are not messages', [{ type: 'thinking', source_uuid: 'x' }, { type: 'file', source_uuid: 'x' }, { type: 'subagent_start' }].every(e => ctxState(e, 99, c) === null));

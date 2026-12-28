@@ -128,20 +128,36 @@ export class ContextView {
    * @param {object} o  transcript(): path · observatory(): url or null · log
    *                    · maxAgeMs: how old an answer may be before it is asked again
    */
-  constructor({ transcript, observatory, who, log = () => {}, maxAgeMs = 10000, fetchImpl = fetch }) {
-    Object.assign(this, { transcript, observatory, log, maxAgeMs, fetchImpl });
+  constructor({ transcript, observatory, who, log = () => {}, maxAgeMs = 10000, waitMs = 2500, fetchImpl = fetch }) {
+    Object.assign(this, { transcript, observatory, log, maxAgeMs, waitMs, fetchImpl });
     this.map = new LineMap(who); this.last = null; this.entries = [];
   }
 
   async #get(base, p) {
-    const r = await this.fetchImpl(`${base}/api/v1/${p}`, { signal: AbortSignal.timeout(20000) });
+    const r = await this.fetchImpl(`${base}/api/v1/${p}`, { signal: AbortSignal.timeout(90000) });
     if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { http: r.status });
     return r.json();
   }
 
-  /** The answer for the page. Never throws. */
+  /**
+   * The answer for the page, soon. Never throws.
+   *
+   * A first reading of a long session can take the Observatory half a minute
+   * (Hark, 50 MB, 2026-12-28), and "can't tell" is the wrong thing to say about
+   * that: it will be able to, shortly. So after waitMs the page gets the previous
+   * good answer if it is under two minutes old (it carries its own time), else
+   * "reading", and asks again. The reading itself goes on.
+   */
   async now() {
     if (this.last && Date.now() - this.last.asked < this.maxAgeMs) return this.last.answer;
+    const slow = new Promise(r => setTimeout(r, this.waitMs, null).unref?.());
+    const answer = await Promise.race([this.#fresh(), slow]);
+    if (answer) return answer;
+    if (this.last?.answer.state === 'ok' && Date.now() - this.last.asked < 120000) return this.last.answer;
+    return { state: 'reading', why: 'the Observatory is still reading a long session' };
+  }
+
+  #fresh() {
     if (this.asking) return this.asking;
     this.asking = this.#ask().catch(err => ({ state: 'error', why: `the mirror could not work it out (${err.message})` }))
       .then(answer => { this.last = { asked: Date.now(), answer }; if (answer.state !== this.said) { this.said = answer.state; this.log(`context view: ${answer.state}${answer.why ? ' — ' + answer.why : ''}`); } return answer; })

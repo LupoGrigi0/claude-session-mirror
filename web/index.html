@@ -914,7 +914,7 @@ function ctxLines(rows, c, name, when){
 const CTX_OUT = new Set(['moved', 'compacted', 'never']);
 const CTX_SAY = { moved: 'moved out', compacted: 'before a compaction', never: 'a helper\u2019s own', pinned: 'pinned', unknown: 'can\u2019t tell' };
 const ctxLine = new Map();          // source_uuid -> transcript line, or null: asked, not in the session file
-let ctx = null, ctxTimer = null, ctxBusy = false, ctxNow = false;
+let ctx = null, ctxAgain = null, ctxTimer = null, ctxBusy = false, ctxNow = false;
 const ctxWhen = ms => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const ctxOutOfView = el => ctxNow && CTX_OUT.has(el.dataset.ctx);
 
@@ -923,6 +923,8 @@ async function ctxPoll(){
     const r = await fetch(`${BASE}/context`);
     ctx = r.status === 404 ? { state: 'old-mirror', why: 'this mirror needs an update to know' } : await r.json();
   } catch (err) { ctx = { state: 'no-answer', why: `the mirror did not answer (${err.message})` }; }
+  clearTimeout(ctxAgain);
+  if (ctx.state === 'reading') ctxAgain = setTimeout(ctxPoll, 3000);
   await ctxRefresh();
 }
 /** Look up lines we have not asked about yet, then draw. */
@@ -992,12 +994,12 @@ function ctxDraw(){
   for (const el of feed.children){ if (el === cutEl) above = false; el.classList.toggle('ctx-above', above && !el.dataset.ctx && el.id !== 'earlier'); }
   const ok = ctx?.state === 'ok', b = document.getElementById('ctxview'), name = ctx?.name || 'this mind';
   b.className = ok ? '' : 'off';
-  b.textContent = !ok ? 'context ?' : (ctxNow ? `what ${name} has` : 'everything') + (unknown ? ` \u00b7 ${unknown} can\u2019t tell` : '');
+  b.textContent = !ok ? (ctx?.state === 'reading' ? 'reading\u2026' : 'context ?') : (ctxNow ? `what ${name} has` : 'everything') + (unknown ? ` \u00b7 ${unknown} can\u2019t tell` : '');
   b.title = !ok ? `Can\u2019t tell what is still in context: ${ctx?.why || 'not asked yet'}`
     : `${ctx.messages.in_context} of ${ctx.messages.all} messages are still in context. Click to ${ctxNow ? 'show everything' : `see only what ${name} has now`}.`;
   document.getElementById('ctxwhere').textContent = ok
     ? `${ctx.messages.in_context} of ${ctx.messages.all} messages are still in front of ${name}. The rest is dimmed; nothing is lost. As of ${new Date(ctx.as_of * 1000).toLocaleTimeString()}, from the Observatory.`
-    : `Can\u2019t tell: ${ctx?.why || 'not asked yet'}.${ctx?.state === 'not-set-up' ? ' To set it up, see docs/CONTEXT-VIEW.md in the mirror\u2019s folder.' : ''}`;
+    : `${ctx?.state === 'reading' ? 'One moment' : 'Can\u2019t tell'}: ${ctx?.why || 'not asked yet'}.${ctx?.state === 'not-set-up' ? ' To set it up, see docs/CONTEXT-VIEW.md in the mirror\u2019s folder.' : ''}`;
   if (!ok && ctxNow) ctxShow(false);
   ctxNotesCard(); nfCount();
   if (stick) window.scrollTo(0, document.body.scrollHeight);

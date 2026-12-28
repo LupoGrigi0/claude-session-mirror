@@ -140,7 +140,7 @@ he answered with the order above. Take it up only if he asks for it.
 | A9 | by design (reads files, one local HTTP service); the hour-long comparison not run |
 | A10 | **open.** Medians 12-17% slower, but single runs vary by a factor of two. Needs a quieter measurement, and Forge's big log |
 | A11 | built; separate counts. Not tested by anyone but me |
-| O1, O5 | `docs/CONTEXT-VIEW.md`; nobody else has followed it yet |
+| O1, O5 | `docs/CONTEXT-VIEW.md`; Hark set it up from it on .nexus (12-28: 304 notes, 86 curations, state ok). Den still open |
 | O2, O3, O4 | open (O4: another schema gives "can't tell", tested with a stub only) |
 
 ## Open questions (they change rows)
@@ -174,3 +174,4 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-27 — How a level is declared: **Zara** (proposal).
 - 2026-12-27 — The order for authentication, and level (a) waits for it: **Lupo**. B0 (device list) taken off the MUST rows and parked: **Cairn**.
 - 2026-12-27 — Mid-turn messages that older mirrors never recorded are put back from the session file: **Cairn**. Without them A6 was false (13 missing).
+- 2026-12-28 — A long session's first reading says "reading" and asks again, instead of "can't tell": **Hark**, who met it on a 50 MB session.
