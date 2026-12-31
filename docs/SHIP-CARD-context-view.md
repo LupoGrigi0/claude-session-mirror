@@ -179,3 +179,4 @@ two curations · tokens per message · replying to a specific message (request #
 - 2026-12-28 — Doubt at the edge is "can't tell", never "has it"; `bin/context-edge` shows why an edge is where it is, structure only: **Hark**'s finding.
 - 2026-12-28 — Notes and curations of a mind's helpers are never shown as the mind's own: **Hark** (found the cause), **Zara** (fixing it at the source).
 - 2026-12-31 — Ferry's boundary is not a compaction: what was moved out before it stays "moved out", and its line says so. Met on Cairn's own session: **Cairn**. The A1 run goes to **Lantern** (Lupo's suggestion).
+- 2026-12-31 — First use by **Lupo**: both views worked; "what it has" began on the 27th, "everything" went back to the 24th after "a load or two". The day of use (O3) starts here.
