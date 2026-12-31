@@ -34,7 +34,7 @@ export class LineMap {
     this.time = [null];           // [line] -> ms
     this.words = new Map();       // line -> { role, text } for messages with text
     this.talk = [];               // lines holding a message the page shows
-    this.compactions = [];        // { line, ts }
+    this.compactions = [];        // { line, ts, put_away }: put_away = Ferry's boundary, which takes nothing out of the context
     this.tools = [];              // lines holding a tool call or its result
     this.midTurn = [];            // { line, events } for messages that arrived while the mind was working
   }
@@ -68,7 +68,7 @@ export class LineMap {
     this.time[n] = e?.timestamp ? Date.parse(e.timestamp) : null;
     if (!e) return;
     if (e.uuid) this.line.set(e.uuid, n);
-    if (e.type === 'system' && e.subtype === 'compact_boundary') this.compactions.push({ line: n, ts: e.timestamp || null });
+    if (e.type === 'system' && e.subtype === 'compact_boundary') this.compactions.push({ line: n, ts: e.timestamp || null, put_away: e.compactMetadata?.ferry === true });
     const c = e.message?.content;
     if (Array.isArray(c) && c.some(b => b?.type === 'tool_use' || b?.type === 'tool_result')) this.tools.push(n);
     let evs = [];
@@ -141,7 +141,7 @@ function matchEdge(start, entries, map) {
   const none = { edge: start, unsure: start };
   if (last < 0) return none;
   // Notes from before the last compaction say nothing about what came after it.
-  if (entries[last].seq <= Math.max(0, ...map.compactions.filter(c => c.line <= start).map(c => c.line))) return none;
+  if (entries[last].seq <= Math.max(0, ...map.compactions.filter(c => c.line <= start && !c.put_away).map(c => c.line))) return none;
   const tail = entries.slice(last + 1).filter(e => e.role === 'user' || e.role === 'assistant');   // reminders are not messages here
   const after = map.talk.filter(n => n > start);
   // The last tool record we can place is not where the cut is: these notes may belong elsewhere. Say so.
@@ -237,7 +237,7 @@ export class ContextView {
     const all = Array.isArray(a.entries) ? a.entries : [], own = exact || ownNotes(all);
     this.entries = own ? all : [];               // never a helper's words under the mind's name
     const { edge: start, unsure } = exact ? { edge: w.start_after_seq, unsure: w.start_after_seq } : edgeLine(w.start_after_seq, all, this.map);
-    const compacted = this.map.compactions.filter(c => c.line <= w.start_after_seq);
+    const compacted = this.map.compactions.filter(c => c.line <= w.start_after_seq && !c.put_away);
     let pinned = [], rules = false;
     try {
       const t = await this.#get(base, 'tags');

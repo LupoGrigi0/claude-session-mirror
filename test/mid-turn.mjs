@@ -18,6 +18,10 @@ ok('v1 web message mid-turn: shown, as Lupo', c?.from.display === 'Lupo' && c.bo
 const t = one(q('<task-notification><summary>Background command "k" was stopped</summary></task-notification>', { commandMode: 'task-notification' }));
 ok('task notice mid-turn: a notice, not a speaker', t?.type === 'agent_result' && t.body.title.includes('was stopped'));
 ok('NO provenance is never the human', one(q('Do it now.'))?.from.id === 'harness');
+const cs = (text, ex = {}) => one({ type: 'user', uuid: 'c', timestamp: '2026-12-31T16:26:43Z', isCompactSummary: true, message: { role: 'user', content: text }, ...ex });
+ok('a compaction summary is never the human', cs('This session is being continued\u2026')?.from.id === 'harness' && cs('This session is being continued\u2026').type === 'agent_result');
+ok('nor are Ferry\'s notes, as blocks too', cs([{ type: 'text', text: '[ROLLING_CONTEXT_SUMMARY]\nx' }])?.body.title.includes('Ferry'));
+ok('the same words typed by the human stay the human\'s', one({ type: 'user', uuid: 'd', promptSource: 'typed', origin: { kind: 'human' }, message: { role: 'user', content: 'This session is being continued\u2026' } })?.from.id === 'Lupo');
 ok('humanTurn alone counts as evidence', one(q('hi', { humanTurn: true }))?.from.id === 'Lupo');
 ok('block-shaped prompts work', one(q([{ type: 'text', text: 'blocks' }], { origin: { kind: 'human' } }))?.body.text === 'blocks');
 for (const [n, e] of Object.entries({

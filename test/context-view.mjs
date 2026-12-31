@@ -22,6 +22,7 @@ const rows = [u(1, 'before the compaction'), a(2, text('an old answer')), { type
 fs.writeFileSync(file, rows.map(r => JSON.stringify(r)).join('\n') + '\n');
 const F = 'archive_20261227.jsonl', E = (line, role, gist, seq = null) => ({ file: F, line, role, gist, seq, private: gist === null, tokens_estimate: 9, pointer: `${F}#L${line}`, fetch: `/x/ferry-fetch '${F}#L${line}'` });
 const entries = [E(1, 'user', 'after the compaction'), E(2, 'assistant', 'first answer in two lines'), E(3, 'user', 'please run it'), E(4, 'assistant', '[tool_use: Bash]', 7), E(5, 'user', '[tool_result] done', 8), E(6, 'system', 'a reminder'), E(7, 'assistant', 'It is done, and this was')];
+const rowsOf0 = ns => ns.map(n => ({ line: n, ms: 1 }));
 const S = 'ferry-observatory.v3', sec = i => Date.parse(T(i)) / 1000;
 const good = { window: { schema: S, generated_at: 1, source: { state: 'ok' }, start_after_seq: 8, layers: [9, 10, 12].map(i => ({ seq: i, ts: sec(i) })) },
   archive: { schema: S, entries }, tags: { schema: S, tags_view: { state: 'absent', pins: [] } }, series: { curations: [{ t: sec(12), turns: 7 }] } };
@@ -77,6 +78,19 @@ ok('no answer yet: unknown', ctxState({ type: 'text', source_uuid: 'x' }, 5, nul
   s.maxAgeMs = 60000; ok('slow: the reading goes on and its answer is kept', (await s.now()).state === 'ok');
   s.maxAgeMs = 0; s.fetchImpl = slowFetch; ok('slow later: the last good answer, with its own time', (await s.now()).start_line === 9);
   s.last.asked -= 121000; ok('…but not an old one', (await s.now()).state === 'reading'); s.fetchImpl = fetch; gate(); await s.asking; }
+
+// --- Ferry's boundary (2026-12-31): a compact_boundary that takes nothing out of the context
+{ const f4 = path.join(dir, 'd.jsonl'), put = { type: 'system', subtype: 'compact_boundary', uuid: 'pb', timestamp: T(20), compactMetadata: { ferry: true } };
+  const sum = { type: 'user', uuid: 'ps', timestamp: T(20), isCompactSummary: true, message: { role: 'user', content: '[ROLLING_CONTEXT_SUMMARY]\nnotes' } };
+  const more = [{ ...rows[6], uuid: 'u21', timestamp: T(21) }, { ...rows[7], uuid: 'u22', timestamp: T(22) }, u(23, 'after it')];
+  fs.writeFileSync(f4, [...rows, put, sum, ...more].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const before = view({ transcript: () => f4 }), r1 = await before.now();
+  ok('boundary: the cut and the earlier compaction stay where they were', r1.start_line === 9 && r1.compaction_line === 3, r1);
+  ok('boundary: the notes it puts in are not counted as a message', r1.messages.all === 10, r1.messages);
+  answers = { ...good, window: { ...good.window, start_after_seq: 16, cut_from: 'own-chain', layers: [{ seq: 17, ts: sec(23) }] } };
+  const r2 = await view({ transcript: () => f4 }).now(); answers = good;
+  ok('boundary: after the next curation, what Ferry moved out is still "moved out"', ctxState({ type: 'text', source_uuid: 'u5' }, 5, r2) === 'moved' && ctxState({ type: 'text', source_uuid: 'u1' }, 1, r2) === 'compacted', r2);
+  ok('boundary: its line does not say "compaction"', /put away/.test(ctxLines(rowsOf0([12, 17]), r1, 'K', () => 'then').map(x => x[2]).join()) && !/compaction/.test(ctxLines(rowsOf0([12, 17]), r1, 'K', () => 'then').map(x => x[2]).join())); }
 
 // --- the page's rules
 ok('a helper\'s own words were never the mind\'s', ctxState({ type: 'text', source_uuid: 'x', agent_id: 'a' }, null, c) === 'never');

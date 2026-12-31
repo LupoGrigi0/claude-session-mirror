@@ -900,7 +900,7 @@ function ctxLines(rows, c, name, when){
   for (const k of c.compactions || []){
     if (!first || k.line < first.line || k.line === c.start_line) continue;
     const at = rows.findIndex(r => r.line != null && r.line > k.line);
-    if (at > 0) out.push([at, 'was', `compaction${k.ts ? ' \u00b7 ' + when(Date.parse(k.ts)) : ''}`]);
+    if (at > 0) out.push([at, 'was', `${k.put_away ? 'archived history put away; nothing left the context' : 'compaction'}${k.ts ? ' \u00b7 ' + when(Date.parse(k.ts)) : ''}`]);
   }
   const t0 = rows.find(r => r.ms)?.ms;
   for (const k of c.curations || []){

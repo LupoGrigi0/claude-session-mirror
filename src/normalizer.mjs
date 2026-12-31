@@ -346,6 +346,18 @@ export function normalizeEntry(entry, ctx = {}) {
   const content = msg.content;
   const events = [];
 
+  // The text a compaction (or Ferry's boundary tool) puts at the start of the new
+  // history. It is a `user` entry with no provenance at all, so it was shown as the
+  // human's own message: 67,000 characters of index "from Lupo" (2026-12-31), and
+  // every compaction summary since August. The flag is Claude Code's own.
+  if (entry.isCompactSummary === true) {
+    const text = typeof content === 'string' ? content
+      : (Array.isArray(content) ? content : []).filter(b => b?.type === 'text').map(b => b.text || '').join('\n');
+    const title = text.startsWith('[ROLLING_CONTEXT_SUMMARY]') ? 'Ferry\u2019s notes, placed at the start of the session'
+                                                               : 'summary of the conversation before a compaction';
+    return text.trim() ? [{ ...base, type: 'agent_result', from: { id: 'harness', kind: 'system', display: 'harness' }, body: { text, title } }] : [];
+  }
+
   // A bare-string user message (the common shape for typed input).
   if (typeof content === 'string') {
     if (content.trim()) {
